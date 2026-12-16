@@ -20,4 +20,14 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 
 ## 2. Molab RTX Pro 6000 (96GB) Campaign Results
 
-*(Populated automatically after each verified run via `tools/report.py` and `tools/compare.py`.)*
+| Model / Run | Configuration | Split (`N`) | BERTScore-F1 | P / R | BLEU | ROUGE-L | Cov | Gate 2 vs E1 |
+|---|---|---:|---:|---|---:|---:|---:|---|
+| `20261216T163525Z_W1-full-e1-anchor` | E1 (`Qwen2.5-VL-3B` LoRA, `bs=32`, `max_px=401408`) | `dev` (`1000`) | **0.843011** | `0.8498 / 0.8380` | 23.5424 | 0.465073 | 1.0000 | Matched Anchor |
+
+### E1 Full-Dev Worst-30 Error Forensics (`20261216T163525Z_W1-full-e1-anchor`)
+- **Precision > Recall gap (`+0.0118`)**: `P=0.8498` vs `R=0.8380`, mean length `23.61` vs gold `25.17` words (`0.94x`).
+- **Dominant Failure Modes**:
+  1. **MENA Cultural Entity & Knowledge Gaps**: Missed *robotic jockeys* in camel racing (`#03, #06`), *Zamzam water* (`#05`), *pigeon towers* (`#07`, hallucinated `al-jibn`), *Qatar pearl diving* (`#10`), *The Pointe Dubai* (`#23`), *Fanar Islamic Cultural Center* (`#25`), and *Fantasia* equestrian performance (`#30`).
+  2. **Arabic/Protest Sign OCR**: Misread Libyan protest banners (`#02`) and Moroccan student repatriation signs (`#22`).
+  3. **Fine-Grained Visual Grounding**: Confused pistachio ice cream roll with flatbread (`#20`) and horses with camels (`#29`).
+- **Strategic Implication**: 3B backbone capacity is the primary bottleneck; scaling to `Qwen2.5-VL-7B/32B` + cross-family open-weight VLMs + `mmBERT-MBR` directly targets all three failure modes.

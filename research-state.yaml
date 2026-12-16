@@ -28,16 +28,20 @@ scorer:
 
 current_best_anchor:
   experiment_id: "E1_lora_3b_epoch1"
-  status: "verified_external_bundle"
-  source_run: "qwen25vl3b_lora_dev_e561c2f7bdfe"
+  status: "verified_molab_full_dev"
+  source_run: "20261216T163525Z_W1-full-e1-anchor"
+  external_bundle_run: "qwen25vl3b_lora_dev_e561c2f7bdfe"
   adapter_repo: "ndkhanhus27/mmcultureqa-qwen2.5-vl-3b-lora"
   adapter_branch: "e1-epoch1-v1"
   adapter_revision: "cfe955d5cfe0fbe1193ba2a6cfc6129cc286570e"
-  dev_bertscore_f1: 0.843533
-  dev_bleu: 27.6193
-  dev_rouge_l: 0.465898
+  dev_bertscore_f1: 0.843011
+  dev_bertscore_p: 0.849802
+  dev_bertscore_r: 0.837969
+  dev_bleu: 23.5424
+  dev_rouge_l: 0.465073
   dev_coverage: 1.0
-  notes: "Baseline anchor carried over from verified full-dev (1,000 items) bundle. Re-run E1 on Molab only to produce matched per-sample CSV / candidate pool for Bootstrap compare and MBR."
+  external_dev_bertscore_f1: 0.843533
+  notes: "Exact matched 1,000-item dev anchor on Molab RTX Pro 6000 (bs=32, 0.843011 F1; P=0.8498 / R=0.8380, length ratio 0.94x). Sole baseline anchor (E3 dropped)."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

@@ -331,7 +331,119 @@
         "GRAD_ACCUM": 4,
         "SEED": 42
       },
-      "why": "H2 32B Smoke Gate (parallel on Molab w3): Verify Qwen2.5-VL-32B-Instruct BF16 (~65GB weights) + grad checkpointing + rsLoRA + NEFTune fits cleanly inside 96GB RTX Pro 6000."
+      "why": "H3 32B Smoke Gate (on Molab w1): Verify Qwen2.5-VL-32B-Instruct BF16 (~65GB weights) + grad checkpointing + rsLoRA + NEFTune fits cleanly inside 96GB RTX Pro 6000."
+    },
+    {
+      "id": "W3-train-qwen32b-rslora",
+      "wave": "W3",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W3-smoke-qwen32b-train"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "BASE_MODEL_KEY": "qwen25_vl_32b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 262144,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.00008,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 2,
+        "GRAD_ACCUM": 16,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "H3 32B Backbone Scaling: Fine-tune Qwen2.5-VL-32B-Instruct BF16 rsLoRA + NEFTune on 10,000 qa_mena_en train items to solve MENA cultural entity, Arabic OCR, and visual grounding errors."
+    },
+    {
+      "id": "W3-smoke-eval-qwen32b",
+      "wave": "W3",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W3-train-qwen32b-rslora"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_32b",
+        "ADAPTER_FROM_JOB": "W3-train-qwen32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 262144,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": true
+      },
+      "why": "H3 32B Eval Smoke Gate: Verify trained Qwen2.5-VL-32B rsLoRA best_adapter loads cleanly in BF16 with 0 nonfinite outputs and Coverage == 1.0."
+    },
+    {
+      "id": "W3-eval-qwen32b-rslora",
+      "wave": "W3",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W3-smoke-eval-qwen32b"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_32b",
+        "ADAPTER_FROM_JOB": "W3-train-qwen32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 262144,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": true
+      },
+      "why": "H3 32B Full Dev Eval: Evaluate Qwen2.5-VL-32B-Instruct BF16 rsLoRA on all 1,000 dev items (batch=8). Promote over current_best_anchor only on PASS Gate 2."
+    },
+    {
+      "id": "W3-sample-qwen32b-mbr",
+      "wave": "W3",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W3-eval-qwen32b-rslora"],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_32b",
+        "ADAPTER_FROM_JOB": "W3-train-qwen32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 262144,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "NUM_SAMPLES": 6,
+        "SAMPLE_TEMPERATURE": 0.55,
+        "SAMPLE_TOP_P": 0.9,
+        "TTA_VARIANTS": ["orig", "crop92"],
+        "RUN_SCORER": true
+      },
+      "why": "H3+H4: Generate diverse candidates (greedy + crop92 TTA + 5 stochastic) from Qwen2.5-VL-32B rsLoRA for multi-model mmBERT-MBR."
+    },
+    {
+      "id": "W3-mbr-32b-7b-e1",
+      "wave": "W3",
+      "worker": "all",
+      "enabled": true,
+      "after": ["W3-sample-qwen32b-mbr", "W2-sample-qwen7b-mbr", "W1-sample-e1-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W3-sample-qwen32b-mbr", "W2-sample-qwen7b-mbr", "W1-sample-e1-mbr"],
+        "CANDIDATE_WEIGHTS": [2.0, 1.5, 1.0],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "H4: 3-scale mmBERT-MBR ensemble combining Qwen2.5-VL-32B (2.0), Qwen2.5-VL-7B (1.5), and Qwen2.5-VL-3B E1 (1.0). Promote only on PASS Gate 2 vs best single model."
     },
     {
       "id": "W9-submit-devtest-e1",
