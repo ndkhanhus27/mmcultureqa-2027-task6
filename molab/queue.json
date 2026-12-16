@@ -1,5 +1,5 @@
 {
-  "halt": true,
+  "halt": false,
   "max_session_hours": 11.2,
   "poll_interval_seconds": 30,
   "halt_if_f1_below": 0.45,
