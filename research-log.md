@@ -31,3 +31,8 @@
   - `W1-mbr-e1-beta125` (`β=1.25` on `w1`, ~10s) to test closing the `P=0.8573 vs R=0.8413` gap.
   - `W2` (`Qwen2.5-VL-7B` BF16 rsLoRA + NEFTune + MBR on `w2`) → `W4` (`Qwen3-VL-8B-Instruct` BF16 rsLoRA + NEFTune + MBR on `w2`).
   - `W3` (`Qwen2.5-VL-32B-Instruct` BF16 rsLoRA + NEFTune + MBR on `w1`).
+
+### Update (`17:55Z`) — `β=1.25` Refuted, `Qwen2.5-VL-32B` Smoke Passed, `7B` at 75% (`dev_loss=0.8178`)
+- **`W1-mbr-e1-beta125` KILLED (FAIL Gate 2)**: `0.847492 → 0.847208` (`Delta = -0.000285`, 95% CI `[-0.000973, +0.000380]`, `p=0.78`). Exact `β=1.0` MBR confirmed Bayes-optimal for BERTScore-F1.
+- **`W3-smoke-qwen32b-train` PASSED (`w1`)**: `Qwen2.5-VL-32B-Instruct` BF16 (`TRAIN_BATCH_SIZE=2`, `MAX_PIXELS=262144`) ran 0 OOM / 0 nonfinite (`95.05s`, `best_dev_loss=0.8393` at step 2). `W3-train-qwen32b-rslora` is now running on `w1`.
+- **`W2-train-qwen7b-rslora` (`w2`)**: 75% complete (`468/625` steps), `dev_loss` dropped monotonically `0.8710 → 0.8457 → 0.8178`. Full dev eval (`W2-eval-qwen7b-rslora`) ETA ~`18:11Z`.

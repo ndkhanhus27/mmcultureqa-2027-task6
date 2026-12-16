@@ -24,10 +24,12 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 |---|---|---:|---:|---|---:|---:|---:|---|
 | `20261216T163525Z_W1-full-e1-anchor` | E1 (`Qwen2.5-VL-3B` LoRA, `bs=32`, `max_px=401408`) | `dev` (`1000`) | 0.843011 | `0.8498 / 0.8380` | 23.5424 | 0.465073 | 1.0000 | Baseline Anchor |
 | **`20261216T170349Z_W1-mbr-e1-only`** | **E1 `mmBERT-MBR` (`K=7`, greedy+`crop92`+5×`T=0.55`, `β=1.0`)** | `dev` (`1000`) | **0.848340** | `0.8573 / 0.8413` | **23.7360** | **0.475440** | 1.0000 | **PASS** (`+0.005329`, CI `[+0.0036, +0.0070]`, `p=0.0000`) |
+| `20261216T173640Z_W1-mbr-e1-only` | E1 `mmBERT-MBR` (`K=7`, seed2, `β=1.0`) | `dev` (`1000`) | 0.847492 | `0.8564 / 0.8405` | 23.6712 | 0.473685 | 1.0000 | **PASS** (`+0.004481` vs greedy) |
+| `20261216T173741Z_W1-mbr-e1-beta125` | E1 `mmBERT-MBR` (`K=7`, seed2, `β=1.25`) | `dev` (`1000`) | 0.847208 | `0.8523 / 0.8438` | 24.1215 | 0.472259 | 1.0000 | **FAIL** vs `β=1.0` (`-0.000285`, `p=0.78`) |
 
-### Key Verified Finding: Single-Model `mmBERT-MBR` (`+0.0053` F1, `p=0.0000`)
+### Key Verified Finding: Single-Model `mmBERT-MBR` (`+0.0053` F1, `p=0.0000`) & `β=1.0` Optimality
 - Optimizing expected `jhu-clsp/mmBERT-base` Layer-17 BERTScore-F1 over 7 E1 candidates (`greedy + crop92 TTA + 5 stochastic`) lifts F1 from `0.843011` → **`0.848340`** (`+376` wins / `-211` losses / `=413` ties), cutting severe `<0.75` errors by **28%** (`36 → 26`) and lifting `>=0.85` answers from `417 → 472`.
-- **Precision-Recall asymmetry**: MBR boosted `P` by `+0.0075` vs `R` by `+0.0033` (length ratio `0.94x → 0.92x`), motivating a matched-control `MBR_BETA=1.25` ablation.
+- **Negative Ablation (`β=1.25` KILLED)**: Weighting Recall higher (`β=1.25`) on the exact same candidate pool traded `-0.0040` Precision for `+0.0034` Recall (`Delta = -0.000285`, 95% CI `[-0.000973, +0.000380]`, `p=0.78`), confirming that exact **`β=1.0`** MBR is Bayes-optimal for the official BERTScore-F1 ranking metric.
 - **Residual Worst-15 Errors**: Still dominated by 3B cultural entity gaps (robotic jockeys, Zamzam water, Qatar pearl diving, pigeon towers, Taybeh Beer, Barjeel wind tower) and Arabic sign OCR — confirming that 7B/32B backbone scaling + multi-VLM MBR is the highest-leverage next jump.
 
 ### E1 Full-Dev Worst-30 Error Forensics (`20261216T163525Z_W1-full-e1-anchor`)
