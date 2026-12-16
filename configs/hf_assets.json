@@ -59,6 +59,18 @@
       "revision": null,
       "default_precision": "bf16",
       "notes": "Fits on Molab RTX Pro 6000 (96GB BF16, ~65GB weights)."
+    },
+    "qwen3_vl_8b": {
+      "repo_id": "Qwen/Qwen3-VL-8B-Instruct",
+      "revision": null,
+      "default_precision": "bf16",
+      "notes": "Next-generation open-weight VLM (stronger multilingual/Arabic OCR and spatial/cultural grounding); native AutoModelForImageTextToText."
+    },
+    "internvl3_8b": {
+      "repo_id": "OpenGVLab/InternVL3-8B-hf",
+      "revision": null,
+      "default_precision": "bf16",
+      "notes": "Distinct InternViT + InternVL3 architecture for cross-family open-weight ensemble MBR."
     }
   },
   "adapters": {

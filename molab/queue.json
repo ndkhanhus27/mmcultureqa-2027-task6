@@ -135,6 +135,23 @@
       "why": "H1: GPU mmBERT-base Layer-17 MBR over E1 diverse candidates (greedy + crop92 TTA + 5 stochastic). Promote over E1 greedy (0.843533) only on PASS Gate 2."
     },
     {
+      "id": "W1-mbr-e1-beta125",
+      "wave": "W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W1-sample-e1-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W1-sample-e1-mbr"],
+        "CANDIDATE_WEIGHTS": [1.0],
+        "MBR_BETA": 1.25,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "H1b: Matched-control MBR beta=1.25 ablation to test if slightly weighting Recall closes the P=0.8573 vs R=0.8413 gap observed in W1-mbr-e1-only (0.848340). Kill if Gate 2 vs beta=1.0 fails."
+    },
+    {
       "id": "W1-mbr-e1-e3",
       "wave": "W1",
       "enabled": false,
@@ -444,6 +461,128 @@
         "RUN_SCORER": true
       },
       "why": "H4: 3-scale mmBERT-MBR ensemble combining Qwen2.5-VL-32B (2.0), Qwen2.5-VL-7B (1.5), and Qwen2.5-VL-3B E1 (1.0). Promote only on PASS Gate 2 vs best single model."
+    },
+    {
+      "id": "W4-smoke-qwen3vl8b-train",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W2-mbr-qwen7b-only"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 8,
+        "GRAD_ACCUM": 8,
+        "SEED": 42
+      },
+      "why": "H4 Cross-Generation VLM Smoke Gate (on w2): Verify Qwen3-VL-8B-Instruct BF16 rsLoRA + NEFTune loads and trains cleanly on Molab RTX Pro 6000."
+    },
+    {
+      "id": "W4-train-qwen3vl8b-rslora",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4-smoke-qwen3vl8b-train"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 8,
+        "GRAD_ACCUM": 16,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "H4 Cross-Generation Backbone: Fine-tune Qwen3-VL-8B-Instruct BF16 rsLoRA + NEFTune on 10,000 qa_mena_en train items for stronger Arabic OCR, MENA cultural knowledge, and multi-VLM ensemble diversity."
+    },
+    {
+      "id": "W4-smoke-eval-qwen3vl8b",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4-train-qwen3vl8b-rslora"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W4-train-qwen3vl8b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H4 Eval Smoke Gate: Verify trained Qwen3-VL-8B rsLoRA best_adapter generates cleanly in BF16 with Coverage == 1.0."
+    },
+    {
+      "id": "W4-eval-qwen3vl8b-rslora",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4-smoke-eval-qwen3vl8b"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W4-train-qwen3vl8b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H4 Full Dev Eval: Evaluate Qwen3-VL-8B-Instruct BF16 rsLoRA on all 1,000 dev items. Promote over current_best_anchor only on PASS Gate 2."
+    },
+    {
+      "id": "W4-sample-qwen3vl8b-mbr",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4-eval-qwen3vl8b-rslora"],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W4-train-qwen3vl8b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "NUM_SAMPLES": 6,
+        "SAMPLE_TEMPERATURE": 0.55,
+        "SAMPLE_TOP_P": 0.9,
+        "TTA_VARIANTS": ["orig", "crop92"],
+        "RUN_SCORER": true
+      },
+      "why": "H4 Candidate Pool: Generate diverse Qwen3-VL-8B rsLoRA candidates for cross-family multi-VLM mmBERT-MBR."
     },
     {
       "id": "W9-submit-devtest-e1",

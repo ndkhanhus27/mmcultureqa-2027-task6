@@ -20,3 +20,14 @@
   - `tools/red_team_audit.py`: **3/4 PASS** (Gates 1, 2, 4 PASS; Gate 3 pending a `devtest` inference run for `submissions/best_checkpoint/prediction.zip`).
   - `tools/paper_tables.py`: Generated `paper/tables/main_results.tex`.
 - **Current Verified Anchor**: Remains **E1** (`0.843533` BERTScore-F1 on full 1,000 dev items). To resume, remove `"halt": true` from `molab/queue.json` and push.
+
+## 2026-12-17 — First Gate 2 Promotion: Single-Model `mmBERT-MBR` (`0.848340`, `+0.005329`, `p=0.0000`)
+
+- **Matched E1 Baseline (`20261216T163525Z_W1-full-e1-anchor`, `w1`, `bs=32`)**: `F1=0.843011` (`P=0.849802`, `R=0.837969`, `BLEU=23.5424`, `ROUGE-L=0.465073`, `Cov=1.0`, ~4 min).
+- **Promoted Anchor (`20261216T170349Z_W1-mbr-e1-only`, `w1`, `K=7` E1 candidates, `β=1.0`)**:
+  - `BERTScore-F1 = 0.848340` (`P=0.857263`, `R=0.841283`, `BLEU=23.7360`, `ROUGE-L=0.475440`, `Cov=1.0`).
+  - **Gate 2 Paired Bootstrap**: `Delta = +0.005329`, 95% CI `[+0.003606, +0.006979]`, `p = 0.0000`, Win/Loss/Tie `+376 / -211 / =413`, `<0.75` errors cut `36 → 26`.
+- **Next Queued Matched Controls**:
+  - `W1-mbr-e1-beta125` (`β=1.25` on `w1`, ~10s) to test closing the `P=0.8573 vs R=0.8413` gap.
+  - `W2` (`Qwen2.5-VL-7B` BF16 rsLoRA + NEFTune + MBR on `w2`) → `W4` (`Qwen3-VL-8B-Instruct` BF16 rsLoRA + NEFTune + MBR on `w2`).
+  - `W3` (`Qwen2.5-VL-32B-Instruct` BF16 rsLoRA + NEFTune + MBR on `w1`).
