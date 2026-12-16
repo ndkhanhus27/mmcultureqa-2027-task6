@@ -21,6 +21,20 @@ from src.sync_io import LIGHTWEIGHT_FILES
 DEFAULT_RUNS = ROOT / "runs"
 
 
+def load_local_dotenv(env_path: Path = ROOT / ".env") -> None:
+    if not env_path.exists():
+        return
+    for raw in env_path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if k and v and k not in os.environ:
+            os.environ[k] = v
+
+
 def pull_from_gdrive(
     runs_root: Path = DEFAULT_RUNS,
     gdrive_dir: Path | None = None,
@@ -151,6 +165,7 @@ def rebuild_results_csv(runs_root: Path = DEFAULT_RUNS) -> Path:
 
 
 def main() -> None:
+    load_local_dotenv()
     parser = argparse.ArgumentParser(description="Pull Molab results from Google Drive / HF Hub into local runs/")
     parser.add_argument("--runs", type=Path, default=DEFAULT_RUNS)
     parser.add_argument("--gdrive-dir", type=Path, default=None)
