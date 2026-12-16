@@ -47,3 +47,7 @@
 - **`W2-mbr-qwen7b-only` PROMOTED (`PASS Gate 2`)**: `BERTScore-F1 = 0.858693` (`P=0.8642`, `R=0.8548`, `BLEU=27.56`, `ROUGE-L=0.5045`, `Cov=1.0`), beating 7B greedy (`0.854514`) by `+0.004179` (95% CI `[+0.002643, +0.005680]`, `p=0.0000`) and cutting `<0.75` severe errors to `15` (down 58% from E1's `36`; floor F1=`0.7300`).
 - **`W4-smoke-qwen3vl8b-train` PASSED (`w2`)**: `Qwen3-VL-8B-Instruct` BF16 (`62.67s`, 0 OOM, `best_dev_loss=0.8093` at step 2 — lowest step-2 loss of any backbone so far!). `W4-train-qwen3vl8b-rslora` is now live on `w2`.
 - **Cross-Worker Queue Fix**: Updated `W2-mbr-qwen7b-e1`, `W3-mbr-32b-7b-e1`, and added `W4-mbr-qwen3vl8b-only` + `W4-mbr-qwen3vl8b-qwen7b-e1` so each worker resolves cross-worker candidate pools directly from HF Hub without local `worker_state.json` deadlocks.
+
+### Update (`19:52Z`) — `Qwen2.5-VL-32B` Greedy Hits `0.857093` (Best Greedy, `BLEU=28.12`, `ROUGE-L=0.5056`, `>=0.90: 221`)
+- **`W3-eval-qwen32b-rslora` (`w1`)**: `BERTScore-F1 = 0.857093` (`P=0.8613`, `R=0.8544`, `BLEU=28.1242`, `ROUGE-L=0.505550`, `Cov=1.0`, `>=0.90: 221`), beating 7B greedy (`0.854514`) by `+0.002580` (`p=0.0315`) even at lower resolution (`262k` vs `401k` px). Does not replace 7B-MBR (`0.858693`) yet; high complementarity (`+441/-521` vs 7B-MBR) predicts a major boost from `W3-mbr-qwen32b-only` and `W3-mbr-32b-7b-e1` (currently sampling on `w1`).
+- Added `W3-mbr-qwen32b-only` (10s single-model 32B MBR ablation) before `W3-mbr-32b-7b-e1` on `w1`.

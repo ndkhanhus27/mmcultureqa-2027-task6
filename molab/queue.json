@@ -446,6 +446,23 @@
       "why": "H3+H4: Generate diverse candidates (greedy + crop92 TTA + 5 stochastic) from Qwen2.5-VL-32B rsLoRA for multi-model mmBERT-MBR."
     },
     {
+      "id": "W3-mbr-qwen32b-only",
+      "wave": "W3",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W3-sample-qwen32b-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W3-sample-qwen32b-mbr"],
+        "CANDIDATE_WEIGHTS": [1.0],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "H3+H1: Single-model mmBERT-MBR over Qwen2.5-VL-32B rsLoRA diverse candidates. Promote only on PASS Gate 2 vs current_best_anchor."
+    },
+    {
       "id": "W3-mbr-32b-7b-e1",
       "wave": "W3",
       "worker": "w1",
