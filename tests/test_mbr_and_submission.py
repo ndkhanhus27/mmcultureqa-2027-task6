@@ -85,3 +85,15 @@ def test_package_submission_passes_official_format_checker(tmp_path: Path) -> No
     assert "format OK" in manifest["checker_output"]
     assert (out_dir / "prediction.zip").exists()
     assert len(manifest["zip_sha256"]) == 64
+
+
+def test_resolve_job_artifact_picks_latest_matching_run(tmp_path: Path) -> None:
+    from src.vlm_runner import resolve_job_artifact
+
+    older = tmp_path / "20261216T010000Z_W2-train-qwen7b-rslora" / "best_adapter"
+    newer = tmp_path / "20261216T020000Z_W2-train-qwen7b-rslora" / "best_adapter"
+    older.mkdir(parents=True)
+    newer.mkdir(parents=True)
+
+    resolved = resolve_job_artifact("W2-train-qwen7b-rslora", ["best_adapter", "adapter"], runs_root=tmp_path)
+    assert resolved == newer

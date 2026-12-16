@@ -88,18 +88,19 @@ def test_worker_respects_remote_queue_halt_flag(tmp_path: Path) -> None:
 
 
 def test_worker_dry_run_terminates_in_dependency_order(tmp_path: Path) -> None:
+    q = load_queue(ROOT / "molab" / "queue.json")
+    enabled_jobs = [j for j in q["jobs"] if j.get("enabled", True)]
     res = run_worker_loop(
         queue_path=ROOT / "molab" / "queue.json",
         runs_root=tmp_path / "runs",
         dry_run=True,
     )
-    assert res["executed"] == [
-        "W0-probe-env",
-        "W0-smoke-e3",
-        "W0-smoke-e1",
-        "W1-full-e3-native",
-        "W1-full-e1-anchor",
-    ]
+    executed = res["executed"]
+    assert set(executed) == {j["id"] for j in enabled_jobs}
+    pos = {jid: idx for idx, jid in enumerate(executed)}
+    for job in enabled_jobs:
+        for dep in job.get("after") or []:
+            assert pos[dep] < pos[job["id"]], f"Dependency {dep} did not run before {job['id']}"
 
 
 def test_worker_watch_mode_polls_and_exits_at_max_idle_polls(tmp_path: Path) -> None:

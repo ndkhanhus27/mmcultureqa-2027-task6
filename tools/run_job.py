@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.sync_io import make_review_zip, sync_all
-from src.vlm_runner import run_eval_or_submit, run_hardware_probe, run_merge_adapters, run_train_lora
+from src.vlm_runner import run_eval_mbr, run_eval_or_submit, run_hardware_probe, run_merge_adapters, run_train_lora
 
 DEFAULT_QUEUE = ROOT / "molab" / "queue.json"
 DEFAULT_RUNS = ROOT / "runs"
@@ -77,6 +77,13 @@ def execute_job(
         )
     elif mode == "merge_adapters":
         manifest = run_merge_adapters(cfg, out_dir)
+        manifest["job_id"] = job_id
+        manifest["why"] = job.get("why", "")
+        (out_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    elif mode == "eval_mbr":
+        manifest = run_eval_mbr(cfg, out_dir, runs_root=runs_root)
         manifest["job_id"] = job_id
         manifest["why"] = job.get("why", "")
         (out_dir / "run_manifest.json").write_text(

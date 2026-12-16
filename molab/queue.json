@@ -93,7 +93,7 @@
     {
       "id": "W1-sample-e1-mbr",
       "wave": "W1",
-      "enabled": false,
+      "enabled": true,
       "after": ["W1-full-e1-anchor"],
       "set": {
         "MODE": "sample_candidates",
@@ -110,12 +110,28 @@
         "TTA_VARIANTS": ["orig", "crop92"],
         "RUN_SCORER": true
       },
-      "why": "H1: Generate diverse candidates (greedy + TTA + stochastic samples) from E1 for offline mmBERT-base Layer-17 MBR decoding. Kill if MBR fails Gate 2 vs greedy."
+      "why": "H1: Generate diverse candidates (greedy + TTA + stochastic samples) from E1 for mmBERT-base Layer-17 MBR decoding. Kill if MBR fails Gate 2 vs greedy."
+    },
+    {
+      "id": "W1-mbr-e1-e3",
+      "wave": "W1",
+      "enabled": true,
+      "after": ["W1-sample-e1-mbr", "W1-full-e3-native"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W1-sample-e1-mbr", "W1-full-e3-native"],
+        "CANDIDATE_WEIGHTS": [1.0, 1.5],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H1: GPU mmBERT-base Layer-17 MBR combining E1 diverse candidates (greedy + crop92 TTA + 5 stochastic) with E3 selective reasoning greedy. Promote only if PASS Gate 2 vs best single model."
     },
     {
       "id": "W2-smoke-qwen7b-train",
       "wave": "W2",
-      "enabled": false,
+      "enabled": true,
       "after": ["W0-probe-env"],
       "allow_low": true,
       "set": {
@@ -140,7 +156,7 @@
     {
       "id": "W2-train-qwen7b-rslora",
       "wave": "W2",
-      "enabled": false,
+      "enabled": true,
       "after": ["W2-smoke-qwen7b-train"],
       "allow_low": true,
       "set": {
@@ -161,6 +177,45 @@
         "SEED": 42
       },
       "why": "H2 Backbone Scaling: Fine-tune Qwen2.5-VL-7B-Instruct BF16 rsLoRA + NEFTune on 10,000 qa_mena_en train items to beat 3B anchor on cultural knowledge and visual grounding."
+    },
+    {
+      "id": "W2-smoke-eval-qwen7b",
+      "wave": "W2",
+      "enabled": true,
+      "after": ["W2-train-qwen7b-rslora"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_7b",
+        "ADAPTER_FROM_JOB": "W2-train-qwen7b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H2 Eval Smoke Gate: Verify trained Qwen2.5-VL-7B rsLoRA best_adapter loads cleanly in BF16 with 0 nonfinite outputs and Coverage == 1.0."
+    },
+    {
+      "id": "W2-eval-qwen7b-rslora",
+      "wave": "W2",
+      "enabled": true,
+      "after": ["W2-smoke-eval-qwen7b"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_7b",
+        "ADAPTER_FROM_JOB": "W2-train-qwen7b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H2 Full Dev Eval: Evaluate Qwen2.5-VL-7B-Instruct BF16 rsLoRA on all 1,000 dev items. Promote over current_best_anchor only on PASS Gate 2 (Paired Bootstrap 95% CI > 0, Coverage == 1.0)."
     },
     {
       "id": "W3-smoke-qwen32b-train",

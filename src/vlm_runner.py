@@ -157,6 +157,73 @@ def _apply_fp32_vision_guard(model: Any) -> list[str]:
     return upgraded
 
 
+def resolve_job_artifact(
+    job_id: str,
+    rel_candidates: list[str],
+    runs_root: Path | None = None,
+) -> Path:
+    """Resolve a file or directory produced by a prior job (locally in `runs/`, else from HF_RESULTS_REPO)."""
+    base = runs_root or (ROOT / "runs")
+    suffix = f"_{job_id}"
+
+    def _find_local(search_root: Path) -> Path | None:
+        if not search_root.exists():
+            return None
+        matching_dirs = sorted(
+            (p for p in search_root.iterdir() if p.is_dir() and (p.name == job_id or p.name.endswith(suffix))),
+            key=lambda p: p.name,
+            reverse=True,
+        )
+        for run_dir in matching_dirs:
+            for rel in rel_candidates:
+                cand = run_dir / rel
+                if cand.exists():
+                    return cand
+        return None
+
+    local_hit = _find_local(base)
+    if local_hit is not None:
+        return local_hit
+
+    repo_id = os.environ.get("HF_RESULTS_REPO", "").strip()
+    token = os.environ.get("HF_TOKEN", "").strip() or None
+    if repo_id:
+        from huggingface_hub import HfApi, snapshot_download
+
+        api = HfApi(token=token)
+        files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+        run_names = sorted(
+            {
+                parts[1]
+                for f in files
+                if len(parts := f.split("/")) >= 3
+                and parts[0] == "runs"
+                and (parts[1] == job_id or parts[1].endswith(suffix))
+            },
+            reverse=True,
+        )
+        for run_name in run_names:
+            for rel in rel_candidates:
+                prefix = f"runs/{run_name}/{rel}"
+                has_match = any(f == prefix or f.startswith(prefix + "/") for f in files)
+                if has_match:
+                    snap_dir = Path(
+                        snapshot_download(
+                            repo_id=repo_id,
+                            repo_type="dataset",
+                            token=token,
+                            allow_patterns=[prefix, f"{prefix}/**"],
+                        )
+                    )
+                    hit = snap_dir / "runs" / run_name / rel
+                    if hit.exists():
+                        return hit
+
+    raise FileNotFoundError(
+        f"Could not resolve any of {rel_candidates} for job {job_id!r} under {base} (or HF_RESULTS_REPO={repo_id or 'unset'})."
+    )
+
+
 def load_vlm_and_processor(cfg: dict[str, Any]) -> tuple[Any, Any, dict[str, Any]]:
     """Load base VLM + optional pinned PEFT adapter (never stacks E1 + E3)."""
     import torch
@@ -214,12 +281,18 @@ def load_vlm_and_processor(cfg: dict[str, Any]) -> tuple[Any, Any, dict[str, Any
     }
 
     adapter_local_path = cfg.get("ADAPTER_LOCAL_PATH")
-    if adapter_spec is not None or adapter_local_path:
+    adapter_from_job = cfg.get("ADAPTER_FROM_JOB")
+    if adapter_spec is not None or adapter_local_path or adapter_from_job:
         from huggingface_hub import snapshot_download
         from peft import PeftModel
 
         if adapter_local_path:
             adapter_dir = Path(adapter_local_path)
+            sha_check = None
+        elif adapter_from_job:
+            subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
+            rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
+            adapter_dir = resolve_job_artifact(str(adapter_from_job), rel_cands)
             sha_check = None
         else:
             assert adapter_spec is not None
@@ -239,6 +312,7 @@ def load_vlm_and_processor(cfg: dict[str, Any]) -> tuple[Any, Any, dict[str, Any
         model = PeftModel.from_pretrained(model, str(adapter_dir))
         provenance["adapter"] = {
             "key": adapter_key,
+            "from_job": adapter_from_job,
             "local_dir": str(adapter_dir),
             "repo_id": adapter_spec["repo_id"] if adapter_spec else None,
             "branch": adapter_spec["branch"] if adapter_spec else None,
@@ -709,6 +783,7 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     model = get_peft_model(model, lora_cfg)
     model.enable_input_require_grads()
     if bool(cfg.get("GRAD_CHECKPOINTING", True)):
+        model.config.use_cache = False
         model.gradient_checkpointing_enable()
 
     neft_alpha = float(cfg.get("NEFT_ALPHA", 5.0))
@@ -858,4 +933,102 @@ def run_merge_adapters(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         "config": cfg,
     }
     (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
+def run_eval_mbr(cfg: dict[str, Any], out_dir: Path, runs_root: Path | None = None) -> dict[str, Any]:
+    """Run GPU mmBERT Layer-17 MBR over candidate pools produced by prior jobs."""
+    from src.mbr import build_mmbert_pairwise_fn, select_mbr_batch
+    from tools.eval_offline_mbr import load_candidate_pool
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    split = str(cfg.get("SPLIT", "dev"))
+    cand_jobs = list(cfg.get("CANDIDATE_JOBS") or [])
+    cand_paths_raw = list(cfg.get("CANDIDATE_PATHS") or [])
+    weights = cfg.get("CANDIDATE_WEIGHTS")
+    beta = float(cfg.get("MBR_BETA", 1.0))
+    batch_size = int(cfg.get("MBR_BATCH_SIZE", 128))
+
+    resolved_paths: list[Path] = []
+    for jid in cand_jobs:
+        resolved_paths.append(
+            resolve_job_artifact(str(jid), ["candidates.jsonl", "predictions.jsonl"], runs_root=runs_root)
+        )
+    for p_str in cand_paths_raw:
+        p = Path(p_str)
+        if not p.is_absolute():
+            p = ROOT / p
+        resolved_paths.append(p)
+    if not resolved_paths:
+        raise ValueError("eval_mbr requires CANDIDATE_JOBS or CANDIDATE_PATHS.")
+
+    t0 = time.time()
+    items = load_candidate_pool(resolved_paths, source_weights=weights)
+    pairwise_fn = build_mmbert_pairwise_fn(batch_size=batch_size)
+    selected = select_mbr_batch(items, pairwise_fn=pairwise_fn, beta=beta)
+
+    pred_rows = [{"id": r["id"], "answer": r["answer"]} for r in selected]
+    (out_dir / "predictions.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in pred_rows) + "\n", encoding="utf-8"
+    )
+    (out_dir / "mbr_details.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in selected) + "\n", encoding="utf-8"
+    )
+    (out_dir / "prompt.json").write_text(
+        json.dumps(
+            {
+                "mode": "eval_mbr",
+                "candidate_jobs": cand_jobs,
+                "candidate_sources": [str(p) for p in resolved_paths],
+                "weights": weights or [1.0] * len(resolved_paths),
+                "beta": beta,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    scores_result: dict[str, Any] | None = None
+    if bool(cfg.get("RUN_SCORER", True)) and split in {"dev", "train"}:
+        media_root = Path(os.environ.get("MMCQA_MEDIA_ROOT", "/tmp/mmcqa_media"))
+        rows_all, _ = ensure_split_data(split, media_root)
+        wanted = {str(r["id"]) for r in pred_rows}
+        gold_rows = [r for r in rows_all if str(r["id"]) in wanted]
+        if gold_rows and all(str(r.get("answer") or "").strip() for r in gold_rows):
+            scores_result = score_predictions(gold_rows, pred_rows, out_dir=out_dir, lang="en", phase=split)
+            build_review_html(
+                run_id=out_dir.name,
+                scores_payload=scores_result["scores"],
+                per_sample=scores_result["per_sample"],
+                out_path=out_dir / "review.html",
+            )
+
+    summary = {
+        "n_items": len(selected),
+        "candidate_jobs": cand_jobs,
+        "sources": [str(p) for p in resolved_paths],
+        "weights": weights or [1.0] * len(resolved_paths),
+        "beta": beta,
+        "metrics": scores_result["scores"]["metrics"] if scores_result else None,
+    }
+    (out_dir / "mbr_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": "eval_mbr",
+        "split": split,
+        "n_items": len(selected),
+        "elapsed_s": round(time.time() - t0, 2),
+        "config": cfg,
+        "mbr_summary": summary,
+        "metrics": summary["metrics"],
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "bundle_status.json").write_text(
+        json.dumps({"status": "completed", "scored": scores_result is not None}, indent=2) + "\n",
+        encoding="utf-8",
+    )
     return manifest
