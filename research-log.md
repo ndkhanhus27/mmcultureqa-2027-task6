@@ -8,3 +8,15 @@
   2. Implemented a **Pull-Based Molab Queue Worker** (`molab/molab_worker.py` + `tools/queue_worker.py` + `molab/queue.json`) with mandatory Smoke Gates (`after`), per-item checkpointing for 12h session resilience, and automatic Google Drive / HF sync after every job.
   3. Built local analysis and submission tooling: `tools/report.py` (leaderboard + Worst-30), `tools/compare.py` (Paired Bootstrap 95% CI — Gate 2), `tools/eval_offline_mbr.py` (`mmBERT-base` Layer-17 MBR), and `tools/package_submission.py` (official `check_format.py` validation).
 - **Next Steps**: Run Wave 0 (`W0-probe-env`, `W0-smoke-e3`, `W0-smoke-e1`) on `molab.marimo.io`, followed by Wave 1 full-dev evaluation of E3 and E1 (producing matched `per_sample_scores.csv` and candidate pools for Gate 2 comparison and offline `mmBERT-MBR`).
+
+## 2026-12-16 — Wave 0 Molab Verification & Clean Halt Checkpoint
+
+- **Hardware Probe (`20261216T153000Z_W0-probe-env`)**: Verified NVIDIA RTX PRO 6000 Blackwell Server Edition (94.97 GB VRAM), BF16 support, PyTorch `2.11.0+cu130`, and HF Hub artifact sync (`ndkhanhus27/mmcqa-2027-runs`).
+- **Wave 0 Smoke Gates (`5` dev items, pinned official `mmBERT-base` Layer-17 scorer, 0 nonfinite, `Coverage=1.0`)**:
+  - `20261216T153117Z_W0-smoke-e1`: `F1=0.877203` (`P=0.880235`, `R=0.875963`, `BLEU=30.7921`, `ROUGE-L=0.525195`, `5.28s`).
+  - `20261216T153002Z_W0-smoke-e3`: `F1=0.845932` (`P=0.877784`, `R=0.818001`, `BLEU=26.4204`, `ROUGE-L=0.470591`, `30.85s`, `4/5 ok_tagged`, `1/5 ok_answer_only`, `0` token cutoffs).
+- **Code & Queue Updates**: Added `ADAPTER_FROM_JOB` resolution and GPU `eval_mbr` mode (`src/vlm_runner.py`, `tools/run_job.py`, 28/28 unit tests passing), configured Wave 1 MBR + Wave 2 `Qwen2.5-VL-7B-Instruct` BF16 rsLoRA pipeline, and set `"halt": true` in `molab/queue.json` (commit `9bcd70e`) per user request to stop cleanly.
+- **Finalization Audit**:
+  - `tools/red_team_audit.py`: **3/4 PASS** (Gates 1, 2, 4 PASS; Gate 3 pending a `devtest` inference run for `submissions/best_checkpoint/prediction.zip`).
+  - `tools/paper_tables.py`: Generated `paper/tables/main_results.tex`.
+- **Current Verified Anchor**: Remains **E1** (`0.843533` BERTScore-F1 on full 1,000 dev items). To resume, remove `"halt": true` from `molab/queue.json` and push.
