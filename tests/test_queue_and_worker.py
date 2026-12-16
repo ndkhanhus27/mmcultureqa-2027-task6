@@ -73,6 +73,20 @@ def test_worker_respects_halt_file_brake(tmp_path: Path) -> None:
     assert called == []
 
 
+def test_worker_respects_remote_queue_halt_flag(tmp_path: Path) -> None:
+    queue_file = tmp_path / "queue.json"
+    runs_dir = tmp_path / "runs"
+    queue_file.write_text(
+        json.dumps({"auto_git_pull": False, "halt": True, "jobs": [{"id": "j1", "enabled": True, "set": {"MODE": "probe"}}]}),
+        encoding="utf-8",
+    )
+    called = []
+    run_worker_loop(queue_path=queue_file, runs_root=runs_dir, executor=lambda j, r, s: called.append(j["id"]) or {})
+    assert called == []
+    state = json.loads((runs_dir / "worker_state.json").read_text(encoding="utf-8"))
+    assert "Remote halt" in state["halt"]
+
+
 def test_worker_dry_run_terminates_in_dependency_order(tmp_path: Path) -> None:
     res = run_worker_loop(
         queue_path=ROOT / "molab" / "queue.json",
