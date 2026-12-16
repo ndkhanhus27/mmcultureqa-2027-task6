@@ -392,6 +392,116 @@ def _generate_one(
     return raw_text, hit_limit, n_new
 
 
+def _generate_batch(
+    model: Any,
+    processor: Any,
+    items: list[tuple[Path, str, str]],
+    system_prompt: str,
+    max_new_tokens: int,
+    do_sample: bool = False,
+    temperature: float = 0.0,
+    top_p: float = 0.9,
+) -> list[tuple[str, bool, int]]:
+    """Run left-padded batched VLM generation with automatic OOM half-splitting."""
+    import torch
+
+    if not items:
+        return []
+    if len(items) == 1:
+        img_p, u_txt, var = items[0]
+        return [
+            _generate_one(
+                model,
+                processor,
+                img_p,
+                system_prompt,
+                u_txt,
+                max_new_tokens=max_new_tokens,
+                do_sample=do_sample,
+                temperature=temperature,
+                top_p=top_p,
+                image_variant=var,
+            )
+        ]
+
+    tok = processor.tokenizer
+    orig_padding_side = getattr(tok, "padding_side", "right")
+    tok.padding_side = "left"
+    try:
+        imgs = [_load_image_variant(img_p, variant=var) for img_p, _, var in items]
+        prompts: list[str] = []
+        for (_, u_txt, _), img in zip(items, imgs):
+            messages = [
+                {"role": "system", "content": [{"type": "text", "text": system_prompt}]},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "image", "image": img},
+                        {"type": "text", "text": u_txt},
+                    ],
+                },
+            ]
+            prompts.append(
+                processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            )
+
+        inputs = processor(text=prompts, images=imgs, padding=True, return_tensors="pt")
+        device = next(model.parameters()).device
+        inputs = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in inputs.items()}
+
+        gen_kwargs: dict[str, Any] = {
+            "max_new_tokens": max_new_tokens,
+            "do_sample": do_sample,
+            "use_cache": True,
+        }
+        if do_sample:
+            gen_kwargs["temperature"] = temperature
+            gen_kwargs["top_p"] = top_p
+
+        with torch.inference_mode():
+            output_ids = model.generate(**inputs, **gen_kwargs)
+
+        prompt_len = int(inputs["input_ids"].shape[1])
+        results: list[tuple[str, bool, int]] = []
+        pad_id = tok.pad_token_id
+        for row_idx in range(len(items)):
+            new_ids = output_ids[row_idx][prompt_len:]
+            if pad_id is not None:
+                non_pad = (new_ids != pad_id).nonzero(as_tuple=False)
+                n_new = int(non_pad[-1].item() + 1) if len(non_pad) > 0 else 0
+            else:
+                n_new = int(new_ids.shape[0])
+            hit_limit = n_new >= max_new_tokens
+            raw_text = tok.decode(new_ids, skip_special_tokens=True)
+            results.append((raw_text, hit_limit, n_new))
+        return results
+    except torch.cuda.OutOfMemoryError:
+        torch.cuda.empty_cache()
+        mid = len(items) // 2
+        print(f"[vlm_runner] CUDA OOM at batch={len(items)}; splitting into {mid} + {len(items)-mid}", flush=True)
+        return _generate_batch(
+            model,
+            processor,
+            items[:mid],
+            system_prompt,
+            max_new_tokens,
+            do_sample=do_sample,
+            temperature=temperature,
+            top_p=top_p,
+        ) + _generate_batch(
+            model,
+            processor,
+            items[mid:],
+            system_prompt,
+            max_new_tokens,
+            do_sample=do_sample,
+            temperature=temperature,
+            top_p=top_p,
+        )
+    finally:
+        tok.padding_side = orig_padding_side
+
+
 def _select_rows(rows: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
     selected_ids = cfg.get("SELECTED_IDS") or []
     if selected_ids:
@@ -459,139 +569,148 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
             retriever = GatedCulturalRetriever.from_jsonl(rag_path)
     rag_triggered = 0
 
+    eval_batch_size = max(1, int(cfg.get("EVAL_BATCH_SIZE", 16)))
+    pending_rows = [r for r in rows if str(r["id"]) not in done_by_id]
+
     with ckpt_path.open("a", encoding="utf-8") as ckpt_fh:
-        for idx, row in enumerate(rows, 1):
-            rid = str(row["id"])
-            if rid in done_by_id:
-                continue
-            img_path = data_root / str(row["image"])
-            question_str = str(row["question"])
-            base_user_text = format_user_prompt(prompt_spec, question_str)
+        for b_start in range(0, len(pending_rows), eval_batch_size):
+            chunk = pending_rows[b_start : b_start + eval_batch_size]
+            t_batch = time.time()
 
-            rag_hits = (
-                retriever.retrieve(
-                    question_str,
-                    top_k=rag_top_k,
-                    min_word_bm25=rag_min_score,
-                    prefer_country=str(row.get("country", "")) or None,
+            greedy_inputs: list[tuple[Path, str, str]] = []
+            chunk_meta: list[dict[str, Any]] = []
+            for row in chunk:
+                rid = str(row["id"])
+                img_path = data_root / str(row["image"])
+                question_str = str(row["question"])
+                base_user_text = format_user_prompt(prompt_spec, question_str)
+                rag_hits = (
+                    retriever.retrieve(
+                        question_str,
+                        top_k=rag_top_k,
+                        min_word_bm25=rag_min_score,
+                        prefer_country=str(row.get("country", "")) or None,
+                    )
+                    if retriever is not None
+                    else []
                 )
-                if retriever is not None
-                else []
-            )
-            if rag_hits:
-                rag_triggered += 1
-            rag_prefix = format_gated_context(rag_hits)
-            # In eval_greedy, gated context prepends only if triggered; in sample_candidates,
-            # greedy stays pure and View-4 adds a dedicated RAG candidate (matching TaskQA View-4).
-            user_text = (rag_prefix + base_user_text) if (rag_hits and not is_sampling) else base_user_text
+                if rag_hits:
+                    rag_triggered += 1
+                rag_prefix = format_gated_context(rag_hits)
+                user_text = (rag_prefix + base_user_text) if (rag_hits and not is_sampling) else base_user_text
+                greedy_inputs.append((img_path, user_text, "orig"))
+                chunk_meta.append(
+                    {
+                        "rid": rid,
+                        "img_path": img_path,
+                        "base_user_text": base_user_text,
+                        "rag_hits": rag_hits,
+                        "rag_prefix": rag_prefix,
+                    }
+                )
 
-            t_item = time.time()
-            # Always include greedy pass first
-            raw_greedy, hit_limit, n_tokens = _generate_one(
+            greedy_outs = _generate_batch(
                 model,
                 processor,
-                img_path,
+                greedy_inputs,
                 prompt_spec["system"],
-                user_text,
                 max_new_tokens=max_new_tokens,
                 do_sample=False,
-                image_variant="orig",
             )
-            parsed = parse_response(raw_greedy, parser_mode=parser_mode, hit_token_limit=hit_limit)
-            candidates = [parsed.answer]
-            raw_candidates = [
-                {
-                    "variant": "greedy_orig",
-                    "raw": raw_greedy,
-                    "answer": parsed.answer,
-                    "parse_status": parsed.status,
-                    "hit_token_limit": hit_limit,
-                }
-            ]
 
+            # Optional batched TTA + stochastic sampling when is_sampling=True
+            extra_by_idx: list[list[tuple[str, str, bool]]] = [[] for _ in chunk]
             if is_sampling:
-                # View-4 gated RAG candidate when evidence passes relevance gate
-                if rag_hits:
-                    r_rag, hl_rag, _ = _generate_one(
-                        model,
-                        processor,
-                        img_path,
-                        prompt_spec["system"],
-                        rag_prefix + base_user_text,
-                        max_new_tokens=max_new_tokens,
-                        do_sample=False,
-                        image_variant="orig",
-                    )
-                    p_rag = parse_response(r_rag, parser_mode=parser_mode, hit_token_limit=hl_rag)
-                    candidates.append(p_rag.answer)
-                    raw_candidates.append(
-                        {"variant": "view4_gated_rag", "raw": r_rag, "answer": p_rag.answer, "parse_status": p_rag.status}
-                    )
-                # Optional deterministic TTA variants
                 for v in tta_variants:
                     if v == "orig":
                         continue
-                    r_v, hl_v, _ = _generate_one(
+                    v_inputs = [(m["img_path"], m["base_user_text"], v) for m in chunk_meta]
+                    v_outs = _generate_batch(
                         model,
                         processor,
-                        img_path,
+                        v_inputs,
                         prompt_spec["system"],
-                        base_user_text,
                         max_new_tokens=max_new_tokens,
                         do_sample=False,
-                        image_variant=v,
                     )
-                    p_v = parse_response(r_v, parser_mode=parser_mode, hit_token_limit=hl_v)
-                    candidates.append(p_v.answer)
-                    raw_candidates.append(
-                        {"variant": f"greedy_{v}", "raw": r_v, "answer": p_v.answer, "parse_status": p_v.status}
-                    )
-                # Stochastic samples for MBR
+                    for c_i, (r_v, hl_v, _) in enumerate(v_outs):
+                        extra_by_idx[c_i].append((f"greedy_{v}", r_v, hl_v))
+
                 for s_idx in range(max(0, num_samples - 1)):
                     v_s = tta_variants[s_idx % len(tta_variants)]
-                    r_s, hl_s, _ = _generate_one(
+                    s_inputs = [(m["img_path"], m["base_user_text"], v_s) for m in chunk_meta]
+                    s_outs = _generate_batch(
                         model,
                         processor,
-                        img_path,
+                        s_inputs,
                         prompt_spec["system"],
-                        base_user_text,
                         max_new_tokens=max_new_tokens,
                         do_sample=True,
                         temperature=sample_temp,
                         top_p=sample_top_p,
-                        image_variant=v_s,
                     )
-                    p_s = parse_response(r_s, parser_mode=parser_mode, hit_token_limit=hl_s)
-                    candidates.append(p_s.answer)
+                    for c_i, (r_s, hl_s, _) in enumerate(s_outs):
+                        extra_by_idx[c_i].append((f"sample{s_idx + 1}_{v_s}", r_s, hl_s))
+
+                rag_indices = [c_i for c_i, m in enumerate(chunk_meta) if m["rag_hits"]]
+                if rag_indices:
+                    r_inputs = [
+                        (chunk_meta[c_i]["img_path"], chunk_meta[c_i]["rag_prefix"] + chunk_meta[c_i]["base_user_text"], "orig")
+                        for c_i in rag_indices
+                    ]
+                    r_outs = _generate_batch(
+                        model,
+                        processor,
+                        r_inputs,
+                        prompt_spec["system"],
+                        max_new_tokens=max_new_tokens,
+                        do_sample=False,
+                    )
+                    for c_i, (r_rag, hl_rag, _) in zip(rag_indices, r_outs):
+                        extra_by_idx[c_i].append(("view4_gated_rag", r_rag, hl_rag))
+
+            per_item_elapsed = round((time.time() - t_batch) / max(1, len(chunk)), 3)
+            for c_i, meta in enumerate(chunk_meta):
+                rid = meta["rid"]
+                raw_greedy, hit_limit, n_tokens = greedy_outs[c_i]
+                parsed = parse_response(raw_greedy, parser_mode=parser_mode, hit_token_limit=hit_limit)
+                candidates = [parsed.answer]
+                raw_candidates = [
+                    {
+                        "variant": "greedy_orig",
+                        "raw": raw_greedy,
+                        "answer": parsed.answer,
+                        "parse_status": parsed.status,
+                        "hit_token_limit": hit_limit,
+                    }
+                ]
+                for var_name, r_ext, hl_ext in extra_by_idx[c_i]:
+                    p_ext = parse_response(r_ext, parser_mode=parser_mode, hit_token_limit=hl_ext)
+                    candidates.append(p_ext.answer)
                     raw_candidates.append(
-                        {
-                            "variant": f"sample{s_idx + 1}_{v_s}",
-                            "raw": r_s,
-                            "answer": p_s.answer,
-                            "parse_status": p_s.status,
-                        }
+                        {"variant": var_name, "raw": r_ext, "answer": p_ext.answer, "parse_status": p_ext.status}
                     )
 
-            record = {
-                "id": rid,
-                "answer": parsed.answer,
-                "reasoning": parsed.reasoning,
-                "raw_output": raw_greedy,
-                "parse_status": parsed.status,
-                "hit_token_limit": hit_limit,
-                "n_new_tokens": n_tokens,
-                "elapsed_s": round(time.time() - t_item, 3),
-                "candidates": candidates,
-                "raw_candidates": raw_candidates,
-            }
-            done_by_id[rid] = record
-            ckpt_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+                record = {
+                    "id": rid,
+                    "answer": parsed.answer,
+                    "reasoning": parsed.reasoning,
+                    "raw_output": raw_greedy,
+                    "parse_status": parsed.status,
+                    "hit_token_limit": hit_limit,
+                    "n_new_tokens": n_tokens,
+                    "elapsed_s": per_item_elapsed,
+                    "candidates": candidates,
+                    "raw_candidates": raw_candidates,
+                }
+                done_by_id[rid] = record
+                ckpt_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
             ckpt_fh.flush()
-            if idx % 25 == 0 or idx == len(rows):
-                print(
-                    f"[{mode}] {idx}/{len(rows)} ({time.time() - t0:.1f}s) last_id={rid} status={parsed.status}",
-                    flush=True,
-                )
+            done_total = len(done_by_id)
+            print(
+                f"[{mode}] {done_total}/{len(rows)} (batch={len(chunk)}, {time.time() - t0:.1f}s) last_id={chunk_meta[-1]['rid']}",
+                flush=True,
+            )
 
     ordered = [done_by_id[str(r["id"])] for r in rows]
     pred_rows = [{"id": r["id"], "answer": r["answer"]} for r in ordered]
@@ -791,12 +910,64 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
 
     base_lr = float(cfg.get("LEARNING_RATE", 1e-4))
     epochs = int(cfg.get("NUM_EPOCHS", 1))
-    grad_accum = int(cfg.get("GRAD_ACCUM", 16))
+    train_bs = max(1, int(cfg.get("TRAIN_BATCH_SIZE", 4)))
+    grad_accum = max(1, int(cfg.get("GRAD_ACCUM", 16)))
     total_steps = max(1, math.ceil(len(train_rows) / grad_accum) * epochs)
     warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.05))))
     eval_every = int(cfg.get("EVAL_EVERY_STEPS", max(1, total_steps // 4)))
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=base_lr, weight_decay=0.01)
+
+    def _backward_microbatch(mb_rows: list[dict[str, Any]], accum_divisor: int) -> list[float]:
+        if not mb_rows:
+            return []
+        tok = processor.tokenizer
+        orig_pad_side = getattr(tok, "padding_side", "right")
+        tok.padding_side = "right"
+        try:
+            imgs = [_load_image_variant(data_root / str(r["image"])) for r in mb_rows]
+            full_texts: list[str] = []
+            prompt_lens: list[int] = []
+            for r, img in zip(mb_rows, imgs):
+                u_txt = format_user_prompt(prompt_spec, str(r["question"]))
+                ans = str(r["answer"]).strip()
+                msgs = [
+                    {"role": "system", "content": [{"type": "text", "text": prompt_spec["system"]}]},
+                    {"role": "user", "content": [{"type": "image", "image": img}, {"type": "text", "text": u_txt}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": ans}]},
+                ]
+                p_only = processor.apply_chat_template(msgs[:-1], tokenize=False, add_generation_prompt=True)
+                f_txt = processor.apply_chat_template(msgs, tokenize=False, add_generation_prompt=False)
+                p_in = processor(text=[p_only], images=[img], return_tensors="pt")
+                prompt_lens.append(int(p_in["input_ids"].shape[1]))
+                full_texts.append(f_txt)
+
+            full_inputs = processor(text=full_texts, images=imgs, padding=True, return_tensors="pt")
+            labels = full_inputs["input_ids"].clone()
+            pad_id = tok.pad_token_id
+            for b_i, p_len in enumerate(prompt_lens):
+                labels[b_i, :p_len] = -100
+            if pad_id is not None:
+                labels[labels == pad_id] = -100
+
+            batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
+            batch["labels"] = labels.to(device)
+            out = model(**batch)
+            loss_val = float(out.loss.item())
+            scaled = out.loss * (float(len(mb_rows)) / float(accum_divisor))
+            if not torch.isfinite(scaled):
+                raise RuntimeError("Non-finite loss during batched training")
+            scaled.backward()
+            return [loss_val] * len(mb_rows)
+        except torch.cuda.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            if len(mb_rows) == 1:
+                raise
+            mid = len(mb_rows) // 2
+            print(f"[train_lora] CUDA OOM at train_bs={len(mb_rows)}; splitting into {mid}+{len(mb_rows)-mid}", flush=True)
+            return _backward_microbatch(mb_rows[:mid], accum_divisor) + _backward_microbatch(mb_rows[mid:], accum_divisor)
+        finally:
+            tok.padding_side = orig_pad_side
 
     t0 = time.time()
     model.train()
@@ -813,45 +984,29 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         for epoch in range(epochs):
             order = list(range(len(train_rows)))
             random.shuffle(order)
-            for idx, r_idx in enumerate(order, 1):
-                row = train_rows[r_idx]
-                img = _load_image_variant(data_root / str(row["image"]))
-                user_text = format_user_prompt(prompt_spec, str(row["question"]))
-                answer = str(row["answer"]).strip()
-                messages = [
-                    {"role": "system", "content": [{"type": "text", "text": prompt_spec["system"]}]},
-                    {"role": "user", "content": [{"type": "image", "image": img}, {"type": "text", "text": user_text}]},
-                    {"role": "assistant", "content": [{"type": "text", "text": answer}]},
-                ]
-                prompt_only = processor.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
-                full_text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
-                full_inputs = processor(text=[full_text], images=[img], return_tensors="pt")
-                prompt_inputs = processor(text=[prompt_only], images=[img], return_tensors="pt")
+            processed_in_accum = 0
+            for mb_start in range(0, len(order), train_bs):
+                mb_indices = order[mb_start : mb_start + train_bs]
+                mb_rows = [train_rows[i] for i in mb_indices]
+                cur_accum_div = min(grad_accum, len(order) - mb_start + processed_in_accum)
+                mb_losses = _backward_microbatch(mb_rows, max(1, grad_accum))
+                losses.extend(mb_losses)
+                processed_in_accum += len(mb_rows)
 
-                labels = full_inputs["input_ids"].clone()
-                labels[:, : int(prompt_inputs["input_ids"].shape[1])] = -100
-
-                batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
-                batch["labels"] = labels.to(device)
-                out = model(**batch)
-                loss = out.loss / grad_accum
-                if not torch.isfinite(loss):
-                    raise RuntimeError(f"Non-finite loss at epoch {epoch} item {idx}")
-                loss.backward()
-                losses.append(float(out.loss.item()))
-
-                if idx % grad_accum == 0 or idx == len(train_rows):
+                is_epoch_end = (mb_start + len(mb_rows)) >= len(order)
+                if processed_in_accum >= grad_accum or is_epoch_end:
                     cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
                     for pg in optimizer.param_groups:
                         pg["lr"] = cur_lr
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                     optimizer.step()
                     optimizer.zero_grad()
+                    processed_in_accum = 0
                     step += 1
-                    if step % 10 == 0 or idx == len(train_rows):
+                    if step % 10 == 0 or is_epoch_end:
                         avg_l = sum(losses[-grad_accum:]) / max(1, len(losses[-grad_accum:]))
                         print(
-                            f"[train_lora] epoch={epoch+1} step={step}/{total_steps} lr={cur_lr:.2e} loss={avg_l:.4f}",
+                            f"[train_lora] epoch={epoch+1} step={step}/{total_steps} bs={train_bs} lr={cur_lr:.2e} loss={avg_l:.4f}",
                             flush=True,
                         )
                     if dev_rows and (step % eval_every == 0 or step == total_steps):

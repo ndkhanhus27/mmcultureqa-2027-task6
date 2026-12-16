@@ -110,9 +110,32 @@ def deps_satisfied(job: dict[str, Any], state: dict[str, Any]) -> tuple[bool, st
     return True, None
 
 
-def pick_next_ready_job(queue: dict[str, Any], state: dict[str, Any]) -> dict[str, Any] | None:
+def job_matches_worker(job: dict[str, Any], worker_id: str | None) -> bool:
+    """Route jobs across multiple Molab tabs (`w1`, `w2`, `w3`).
+
+    - If `worker_id` is None or `'all'`, any job matches.
+    - If a job specifies `"worker": "w2"`, only worker `'w2'` picks it up.
+    - If a job omits `"worker"`, only default worker `'w1'` picks it up (prevents duplicates).
+    """
+    if not worker_id or worker_id == "all":
+        return True
+    assigned = job.get("worker")
+    if assigned is None:
+        return worker_id == "w1"
+    if isinstance(assigned, list):
+        return worker_id in assigned
+    return str(assigned) == worker_id
+
+
+def pick_next_ready_job(
+    queue: dict[str, Any],
+    state: dict[str, Any],
+    worker_id: str | None = None,
+) -> dict[str, Any] | None:
     for job in queue.get("jobs", []):
         if not job.get("enabled", True):
+            continue
+        if not job_matches_worker(job, worker_id):
             continue
         entry = state["jobs"].get(job["id"], {})
         if entry.get("status") != "pending":
@@ -159,10 +182,12 @@ def run_worker_loop(
     no_sync: bool = False,
     watch: bool = False,
     max_idle_polls: int | None = None,
+    worker_id: str | None = None,
     executor: Callable[[dict[str, Any], Path, bool], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    state_path = runs_root / "worker_state.json"
-    events_path = runs_root / "worker_events.log"
+    state_suffix = f"_{worker_id}" if worker_id and worker_id not in {"all", "w1"} else ""
+    state_path = runs_root / f"worker_state{state_suffix}.json"
+    events_path = runs_root / f"worker_events{state_suffix}.log"
     results_csv = runs_root / "results.csv"
     halt_file = runs_root / "worker.halt"
 
@@ -217,7 +242,7 @@ def run_worker_loop(
             log_event(events_path, "SESSION_CAP", f"Reached {elapsed_h:.2f}h >= {max_h:.2f}h cap; stopping cleanly.")
             break
 
-        next_job = pick_next_ready_job(queue, state)
+        next_job = pick_next_ready_job(queue, state, worker_id=worker_id)
         if next_job is None:
             blocked = []
             for job in queue.get("jobs", []):
@@ -313,6 +338,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="Simulate execution order without running jobs")
     parser.add_argument("--once", action="store_true", help="Run at most one ready job and exit")
     parser.add_argument("--watch", action="store_true", help="Keep polling git & queue.json for new jobs up to max_session_hours")
+    parser.add_argument("--worker-id", default=None, help="Worker slot ID (e.g. w1, w2, w3) for multi-Molab runs")
     parser.add_argument("--no-sync", action="store_true", help="Skip Google Drive / HF sync")
     parser.add_argument("--reset-job", default=None, help="Reset a specific job back to pending state")
     args = parser.parse_args()
@@ -341,6 +367,7 @@ def main() -> None:
         dry_run=args.dry_run,
         no_sync=args.no_sync,
         watch=args.watch,
+        worker_id=args.worker_id,
     )
 
 

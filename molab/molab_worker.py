@@ -66,6 +66,11 @@ def _(mo, os):
         value="watch_queue",
         label="Execution Mode",
     )
+    worker_id_input = mo.ui.dropdown(
+        options=["w1", "w2", "w3", "all"],
+        value=os.environ.get("MMCQA_WORKER_ID", "w1"),
+        label="Worker Slot (use w1, w2, w3 if running 3 Molab tabs in parallel)",
+    )
     run_button = mo.ui.run_button(label="Start Molab Worker")
 
     mo.vstack(
@@ -77,6 +82,7 @@ def _(mo, os):
             hf_repo_input,
             auto_install_cb,
             job_mode,
+            worker_id_input,
             run_button,
         ]
     )
@@ -88,6 +94,7 @@ def _(mo, os):
         job_mode,
         repo_url_input,
         run_button,
+        worker_id_input,
     )
 
 
@@ -133,7 +140,7 @@ def _(Path, branch_input, gdrive_input, hf_repo_input, json, mo, os, repo_url_in
 
 
 @app.cell
-def _(auto_install_cb, job_mode, mo, repo_root, run_button, subprocess, sys):
+def _(auto_install_cb, job_mode, mo, repo_root, run_button, subprocess, sys, worker_id_input):
     mo.stop(not run_button.value, mo.md("*Click **Start Molab Worker** above when ready.*"))
 
     install_log = ""
@@ -151,16 +158,17 @@ def _(auto_install_cb, job_mode, mo, repo_root, run_button, subprocess, sys):
                 marker.write_text("ok", encoding="utf-8")
 
     mode = job_mode.value
+    w_id = worker_id_input.value
     if mode == "probe_only":
         cmd = [sys.executable, str(repo_root / "tools" / "run_job.py"), "--job", "W0-probe-env"]
     elif mode == "dry_run":
-        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--dry-run"]
+        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--dry-run", "--worker-id", w_id]
     elif mode == "run_once":
-        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--once"]
+        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--once", "--worker-id", w_id]
     elif mode == "watch_queue":
-        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--watch"]
+        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--watch", "--worker-id", w_id]
     else:
-        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py")]
+        cmd = [sys.executable, str(repo_root / "tools" / "queue_worker.py"), "--worker-id", w_id]
 
     proc = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True)
     out_text = install_log + (proc.stdout or "") + "\n" + (proc.stderr or "")

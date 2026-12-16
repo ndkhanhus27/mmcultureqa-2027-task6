@@ -124,6 +124,37 @@ def test_worker_watch_mode_polls_and_exits_at_max_idle_polls(tmp_path: Path) -> 
     assert res["executed"] == []
 
 
+def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
+    q = load_queue(ROOT / "molab" / "queue.json")
+    q["halt"] = False
+    q_path = tmp_path / "queue.json"
+    q_path.write_text(json.dumps(q), encoding="utf-8")
+
+    res_w1 = run_worker_loop(
+        queue_path=q_path,
+        runs_root=tmp_path / "runs_w1",
+        dry_run=True,
+        worker_id="w1",
+    )
+    res_w2 = run_worker_loop(
+        queue_path=q_path,
+        runs_root=tmp_path / "runs_w2",
+        dry_run=True,
+        worker_id="w2",
+    )
+    res_w3 = run_worker_loop(
+        queue_path=q_path,
+        runs_root=tmp_path / "runs_w3",
+        dry_run=True,
+        worker_id="w3",
+    )
+    assert "W1-full-e1-anchor" in res_w1["executed"]
+    assert "W2-train-qwen7b-rslora" not in res_w1["executed"]
+    assert "W2-train-qwen7b-rslora" in res_w2["executed"]
+    assert "W1-full-e1-anchor" not in res_w2["executed"]
+    assert res_w3["executed"] == ["W3-smoke-qwen32b-train"]
+
+
 def test_gdrive_mount_sync_and_review_zip(tmp_path: Path, monkeypatch) -> None:
     run_dir = tmp_path / "runs" / "20261216_test_run"
     run_dir.mkdir(parents=True)
