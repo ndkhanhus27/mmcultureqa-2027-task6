@@ -36,3 +36,9 @@
 - **`W1-mbr-e1-beta125` KILLED (FAIL Gate 2)**: `0.847492 → 0.847208` (`Delta = -0.000285`, 95% CI `[-0.000973, +0.000380]`, `p=0.78`). Exact `β=1.0` MBR confirmed Bayes-optimal for BERTScore-F1.
 - **`W3-smoke-qwen32b-train` PASSED (`w1`)**: `Qwen2.5-VL-32B-Instruct` BF16 (`TRAIN_BATCH_SIZE=2`, `MAX_PIXELS=262144`) ran 0 OOM / 0 nonfinite (`95.05s`, `best_dev_loss=0.8393` at step 2). `W3-train-qwen32b-rslora` is now running on `w1`.
 - **`W2-train-qwen7b-rslora` (`w2`)**: 75% complete (`468/625` steps), `dev_loss` dropped monotonically `0.8710 → 0.8457 → 0.8178`. Full dev eval (`W2-eval-qwen7b-rslora`) ETA ~`18:11Z`.
+
+### Update (`18:15Z`) — Second Gate 2 Promotion: `Qwen2.5-VL-7B` Greedy → **`0.854514`** (`+0.011503` vs E1, `+0.006173` vs E1-MBR)
+- **`W2-train-qwen7b-rslora` COMPLETED (`w2`)**: `dev_loss` converged smoothly `0.8710 → 0.8457 → 0.8178 → 0.8002` (best step 625/625).
+- **`W2-eval-qwen7b-rslora` PROMOTED (`PASS Gate 2`)**: `BERTScore-F1 = 0.854514` (`P=0.8575`, `R=0.8531`, `BLEU=27.22`, `ROUGE-L=0.4938`, `Cov=1.0`), beating E1-MBR (`0.848340`) by `+0.006173` (95% CI `[+0.0034, +0.0093]`, `p=0.0000`) and E1 greedy (`0.843011`) by `+0.011503` (`p=0.0000`).
+- **`W3-train-qwen32b-rslora` (`w1`)**: Already at 25% (`step 156/625`) with `dev_loss = 0.8247` (vs 7B's `0.8710` at step 156 — `-0.0464` lower loss!). ETA for full 32B epoch ~`19:25Z`.
+- **Running Now**: `W2-sample-qwen7b-mbr` → `W2-mbr-qwen7b-only` → `W2-mbr-qwen7b-e1` on `w2`; `W3-train-qwen32b-rslora` on `w1`.

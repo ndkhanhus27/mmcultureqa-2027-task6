@@ -27,29 +27,37 @@ scorer:
   num_layers: 17
 
 current_best_anchor:
-  experiment_id: "W1_mbr_e1_only_k7_beta10"
+  experiment_id: "W2_eval_qwen7b_rslora_greedy"
   status: "promoted_gate2_pass"
-  source_run: "20261216T170349Z_W1-mbr-e1-only"
+  source_run: "20261216T175843Z_W2-eval-qwen7b-rslora"
+  trained_from_run: "20261216T170835Z_W2-train-qwen7b-rslora"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  adapter_repo: "ndkhanhus27/mmcultureqa-qwen2.5-vl-3b-lora"
-  adapter_branch: "e1-epoch1-v1"
-  adapter_revision: "cfe955d5cfe0fbe1193ba2a6cfc6129cc286570e"
-  dev_bertscore_f1: 0.848340
-  dev_bertscore_p: 0.857263
-  dev_bertscore_r: 0.841283
-  dev_bleu: 23.7360
-  dev_rouge_l: 0.475440
+  previous_best_run: "20261216T170349Z_W1-mbr-e1-only"
+  base_model: "Qwen/Qwen2.5-VL-7B-Instruct"
+  precision_mode: "bf16"
+  dev_bertscore_f1: 0.854514
+  dev_bertscore_p: 0.857450
+  dev_bertscore_r: 0.853102
+  dev_bleu: 27.2234
+  dev_rouge_l: 0.493751
   dev_coverage: 1.0
-  gate2_vs_e1_greedy:
-    delta_f1: 0.005329
-    ci_95_low: 0.003606
-    ci_95_high: 0.006979
+  gate2_vs_prev_best_e1_mbr:
+    delta_f1: 0.006173
+    ci_95_low: 0.003407
+    ci_95_high: 0.009315
     p_value: 0.0
-    wins: 376
-    losses: 211
-    ties: 413
-    harm_rate: 0.08
-  notes: "PROMOTED (PASS Gate 2): GPU mmBERT-base Layer-17 MBR (beta=1.0) over 7 E1 candidates (greedy + crop92 TTA + 5 stochastic T=0.55). +0.005329 F1 over matched E1 greedy (0.843011)."
+    wins: 527
+    losses: 451
+    ties: 22
+  gate2_vs_e1_greedy:
+    delta_f1: 0.011503
+    ci_95_low: 0.008584
+    ci_95_high: 0.014488
+    p_value: 0.0
+    wins: 584
+    losses: 391
+    ties: 25
+  notes: "PROMOTED (PASS Gate 2): Qwen2.5-VL-7B-Instruct BF16 rsLoRA (r=32, alpha=64, NEFT=5.0, 1 epoch, best_dev_loss=0.8002 at step 625) greedy eval = 0.854514 (+0.011503 vs E1 greedy, +0.006173 vs E1 MBR). 7B MBR & 7B+3B ensemble currently running on w2."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped
