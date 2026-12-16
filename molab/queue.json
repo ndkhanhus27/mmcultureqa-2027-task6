@@ -309,9 +309,9 @@
     {
       "id": "W3-smoke-qwen32b-train",
       "wave": "W3",
-      "worker": "w3",
+      "worker": "w1",
       "enabled": true,
-      "after": [],
+      "after": ["W1-mbr-e1-only"],
       "allow_low": true,
       "set": {
         "MODE": "train_lora",

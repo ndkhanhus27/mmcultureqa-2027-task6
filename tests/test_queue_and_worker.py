@@ -149,10 +149,11 @@ def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
         worker_id="w3",
     )
     assert "W1-full-e1-anchor" in res_w1["executed"]
+    assert "W3-smoke-qwen32b-train" in res_w1["executed"]
     assert "W2-train-qwen7b-rslora" not in res_w1["executed"]
     assert "W2-train-qwen7b-rslora" in res_w2["executed"]
     assert "W1-full-e1-anchor" not in res_w2["executed"]
-    assert res_w3["executed"] == ["W3-smoke-qwen32b-train"]
+    assert res_w3["executed"] == []
 
 
 def test_gdrive_mount_sync_and_review_zip(tmp_path: Path, monkeypatch) -> None:
