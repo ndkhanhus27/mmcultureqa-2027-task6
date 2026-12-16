@@ -42,3 +42,8 @@
 - **`W2-eval-qwen7b-rslora` PROMOTED (`PASS Gate 2`)**: `BERTScore-F1 = 0.854514` (`P=0.8575`, `R=0.8531`, `BLEU=27.22`, `ROUGE-L=0.4938`, `Cov=1.0`), beating E1-MBR (`0.848340`) by `+0.006173` (95% CI `[+0.0034, +0.0093]`, `p=0.0000`) and E1 greedy (`0.843011`) by `+0.011503` (`p=0.0000`).
 - **`W3-train-qwen32b-rslora` (`w1`)**: Already at 25% (`step 156/625`) with `dev_loss = 0.8247` (vs 7B's `0.8710` at step 156 — `-0.0464` lower loss!). ETA for full 32B epoch ~`19:25Z`.
 - **Running Now**: `W2-sample-qwen7b-mbr` → `W2-mbr-qwen7b-only` → `W2-mbr-qwen7b-e1` on `w2`; `W3-train-qwen32b-rslora` on `w1`.
+
+### Update (`18:38Z`) — Third Gate 2 Promotion: `W2-mbr-qwen7b-only` → **`0.858693`** (`+0.015682` vs E1) & `Qwen3-VL-8B` Smoke Pass (`0.8093`)
+- **`W2-mbr-qwen7b-only` PROMOTED (`PASS Gate 2`)**: `BERTScore-F1 = 0.858693` (`P=0.8642`, `R=0.8548`, `BLEU=27.56`, `ROUGE-L=0.5045`, `Cov=1.0`), beating 7B greedy (`0.854514`) by `+0.004179` (95% CI `[+0.002643, +0.005680]`, `p=0.0000`) and cutting `<0.75` severe errors to `15` (down 58% from E1's `36`; floor F1=`0.7300`).
+- **`W4-smoke-qwen3vl8b-train` PASSED (`w2`)**: `Qwen3-VL-8B-Instruct` BF16 (`62.67s`, 0 OOM, `best_dev_loss=0.8093` at step 2 — lowest step-2 loss of any backbone so far!). `W4-train-qwen3vl8b-rslora` is now live on `w2`.
+- **Cross-Worker Queue Fix**: Updated `W2-mbr-qwen7b-e1`, `W3-mbr-32b-7b-e1`, and added `W4-mbr-qwen3vl8b-only` + `W4-mbr-qwen3vl8b-qwen7b-e1` so each worker resolves cross-worker candidate pools directly from HF Hub without local `worker_state.json` deadlocks.
