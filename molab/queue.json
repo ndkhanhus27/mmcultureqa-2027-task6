@@ -114,6 +114,22 @@
       "why": "H1: Generate diverse candidates (greedy + TTA + stochastic samples) from E1 for mmBERT-base Layer-17 MBR decoding. Kill if MBR fails Gate 2 vs greedy."
     },
     {
+      "id": "W1-mbr-e1-only",
+      "wave": "W1",
+      "enabled": true,
+      "after": ["W1-sample-e1-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W1-sample-e1-mbr"],
+        "CANDIDATE_WEIGHTS": [1.0],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H1: GPU mmBERT-base Layer-17 MBR over E1 diverse candidates (greedy + crop92 TTA + 5 stochastic). Promote over E1 greedy (0.843533) only on PASS Gate 2."
+    },
+    {
       "id": "W1-mbr-e1-e3",
       "wave": "W1",
       "enabled": false,
@@ -182,7 +198,7 @@
     {
       "id": "W2-smoke-eval-qwen7b",
       "wave": "W2",
-      "enabled": false,
+      "enabled": true,
       "after": ["W2-train-qwen7b-rslora"],
       "set": {
         "MODE": "eval_greedy",
@@ -202,7 +218,7 @@
     {
       "id": "W2-eval-qwen7b-rslora",
       "wave": "W2",
-      "enabled": false,
+      "enabled": true,
       "after": ["W2-smoke-eval-qwen7b"],
       "set": {
         "MODE": "eval_greedy",
@@ -219,10 +235,65 @@
       "why": "H2 Full Dev Eval: Evaluate Qwen2.5-VL-7B-Instruct BF16 rsLoRA on all 1,000 dev items. Promote over current_best_anchor only on PASS Gate 2 (Paired Bootstrap 95% CI > 0, Coverage == 1.0)."
     },
     {
+      "id": "W2-sample-qwen7b-mbr",
+      "wave": "W2",
+      "enabled": true,
+      "after": ["W2-eval-qwen7b-rslora"],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen25_vl_7b",
+        "ADAPTER_FROM_JOB": "W2-train-qwen7b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "NUM_SAMPLES": 6,
+        "SAMPLE_TEMPERATURE": 0.55,
+        "SAMPLE_TOP_P": 0.9,
+        "TTA_VARIANTS": ["orig", "crop92"],
+        "RUN_SCORER": true
+      },
+      "why": "H2+H1: Generate diverse candidates (greedy + crop92 TTA + 5 stochastic) from Qwen2.5-VL-7B rsLoRA for single-model and multi-model mmBERT-MBR."
+    },
+    {
+      "id": "W2-mbr-qwen7b-only",
+      "wave": "W2",
+      "enabled": true,
+      "after": ["W2-sample-qwen7b-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W2-sample-qwen7b-mbr"],
+        "CANDIDATE_WEIGHTS": [1.0],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H1+H2: GPU mmBERT-base Layer-17 MBR over Qwen2.5-VL-7B rsLoRA diverse candidates. Promote only on PASS Gate 2 vs Qwen2.5-VL-7B greedy."
+    },
+    {
+      "id": "W2-mbr-qwen7b-e1",
+      "wave": "W2",
+      "enabled": true,
+      "after": ["W2-sample-qwen7b-mbr", "W1-sample-e1-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": ["W2-sample-qwen7b-mbr", "W1-sample-e1-mbr"],
+        "CANDIDATE_WEIGHTS": [1.5, 1.0],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 128,
+        "RUN_SCORER": true
+      },
+      "why": "H4: Multi-scale mmBERT-MBR ensemble combining Qwen2.5-VL-7B rsLoRA (weight 1.5) and Qwen2.5-VL-3B E1 (weight 1.0). Promote only on PASS Gate 2 vs best single model."
+    },
+    {
       "id": "W3-smoke-qwen32b-train",
       "wave": "W3",
-      "enabled": false,
-      "after": ["W0-probe-env"],
+      "enabled": true,
+      "after": ["W2-eval-qwen7b-rslora"],
       "allow_low": true,
       "set": {
         "MODE": "train_lora",

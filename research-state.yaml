@@ -40,17 +40,27 @@ current_best_anchor:
   notes: "Baseline anchor carried over from verified full-dev (1,000 items) bundle. Re-run E1 on Molab only to produce matched per-sample CSV / candidate pool for Bootstrap compare and MBR."
 
 hypotheses:
-  - id: H0_molab_env_and_e3_eval
-    title: "Verify Molab RTX Pro 6000 (96GB) environment and evaluate E3 selective reasoning SFT (best step 400) vs E1 on full dev (1,000 items)"
+  - id: H0_e3_selective_reasoning_dropped
+    title: "E3 selective reasoning SFT (v3 best400) vs E1"
+    status: dropped
+    notes: "Dropped per user decision; E1 (0.843533) is the sole baseline anchor."
+
+  - id: H1_mmbert_mbr_e1_sampling
+    title: "Optimize expected mmBERT-base Layer-17 BERTScore-F1 via GPU MBR over diverse E1 candidates (greedy + crop92 TTA + 5 stochastic samples)"
+    status: active
+    kill_criterion: "Promote MBR only if Paired Bootstrap 95% CI > 0 over E1 greedy (0.843533) on full dev (1,000 items)."
+
+  - id: H2_backbone_scaling_qwen7b_96gb
+    title: "Scale open-weight VLM backbone to Qwen2.5-VL-7B-Instruct BF16 rsLoRA + NEFTune on Molab RTX Pro 6000 (96GB) + MBR"
+    status: active
+    kill_criterion: "Must pass Smoke Gate (0 nonfinite, Coverage == 1.0) and beat current_best_anchor with PASS Gate 2 on full dev."
+
+  - id: H3_backbone_scaling_qwen32b_96gb
+    title: "Scale open-weight VLM backbone to Qwen2.5-VL-32B-Instruct BF16 rsLoRA + NEFTune on Molab RTX Pro 6000 (96GB)"
     status: queued
-    kill_criterion: "Promote E3 over E1 only if full-dev Paired Bootstrap 95% CI > 0 (Gate 2) with Coverage == 1.0 and acceptable parse failure rate."
+    kill_criterion: "Must pass 32B Smoke Gate inside 96GB VRAM and beat current_best_anchor with PASS Gate 2 on full dev."
 
-  - id: H1_mmbert_mbr_e1_e3_and_sampling
-    title: "Optimize expected mmBERT-base Layer-17 BERTScore-F1 via offline/online MBR over diverse candidates from E1 + E3 (+ stochastic sampling / TTA)"
+  - id: H4_multi_vlm_ensemble_mbr
+    title: "Combine diverse open-weight VLM families/scales (Qwen2.5-VL-7B, Qwen2.5-VL-32B, Qwen2.5-VL-3B E1, and second VLM family) via mmBERT-base Layer-17 MBR"
     status: planned
-    kill_criterion: "Promote MBR only if Paired Bootstrap 95% CI > 0 over best single greedy model on full dev (1,000 items)."
-
-  - id: H2_backbone_scaling_96gb
-    title: "Scale open-weight VLM backbone on Molab RTX Pro 6000 (96GB BF16) — e.g., Qwen2.5-VL-7B/32B-Instruct LoRA — to lift cultural knowledge and visual grounding"
-    status: planned
-    kill_criterion: "Must pass Smoke Gate (<10 min, 0 nonfinite, Coverage == 1.0) and beat current_best_anchor with PASS Gate 2 on full dev."
+    kill_criterion: "Promote ensemble only if Paired Bootstrap 95% CI > 0 over best single model on full dev (1,000 items)."
