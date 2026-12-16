@@ -156,6 +156,40 @@ def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
     assert res_w3["executed"] == []
 
 
+def test_trainer_state_checkpoint_roundtrip_and_subprocess_probe(tmp_path: Path) -> None:
+    from src.vlm_runner import _load_trainer_state, _save_trainer_state
+
+    ckpt = tmp_path / "checkpoint_latest"
+    payload = {
+        "epoch": 0,
+        "next_mb_start": 256,
+        "step": 32,
+        "best_step": 16,
+        "best_dev_loss": 0.8812,
+        "eval_history": [{"step": 16, "dev_loss": 0.8812}],
+        "seed": 42,
+        "order": [3, 1, 2, 0],
+    }
+    _save_trainer_state(ckpt, payload)
+    loaded = _load_trainer_state(ckpt)
+    assert loaded == payload
+
+    # Verify real subprocess hot-reload executor runs W0-probe-env cleanly
+    q_path = tmp_path / "queue.json"
+    q_path.write_text(
+        json.dumps(
+            {
+                "auto_git_pull": False,
+                "auto_sync": False,
+                "jobs": [{"id": "W0-probe-env", "wave": "W0", "enabled": True, "set": {"MODE": "probe"}}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = run_worker_loop(queue_path=q_path, runs_root=tmp_path / "runs", once=True, no_sync=True)
+    assert res["executed"] == ["W0-probe-env"]
+
+
 def test_gdrive_mount_sync_and_review_zip(tmp_path: Path, monkeypatch) -> None:
     run_dir = tmp_path / "runs" / "20261216_test_run"
     run_dir.mkdir(parents=True)

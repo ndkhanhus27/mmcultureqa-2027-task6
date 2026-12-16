@@ -192,10 +192,34 @@ def run_worker_loop(
     halt_file = runs_root / "worker.halt"
 
     if executor is None:
-        from tools.run_job import execute_job
-
         def _default_exec(job: dict[str, Any], rroot: Path, sync_flag: bool) -> dict[str, Any]:
-            return execute_job(job, runs_root=rroot, do_sync=sync_flag)
+            # Run each job in a fresh subprocess so `git pull` updates to src/*.py take effect automatically.
+            cmd = [
+                sys.executable,
+                str(ROOT / "tools" / "run_job.py"),
+                "--job",
+                str(job["id"]),
+                "--queue",
+                str(queue_path),
+                "--runs",
+                str(rroot),
+            ]
+            if not sync_flag:
+                cmd.append("--no-sync")
+            proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True)
+            if proc.stdout:
+                print(proc.stdout, end="", flush=True)
+            if proc.stderr:
+                print(proc.stderr, end="", file=sys.stderr, flush=True)
+            if proc.returncode != 0:
+                raise RuntimeError(
+                    f"run_job.py exited with code {proc.returncode}: {(proc.stderr or proc.stdout or '')[-400:]}"
+                )
+            # Parse JSON summary emitted at the end of run_job.py stdout
+            raw_out = (proc.stdout or "").strip()
+            brace = raw_out.rfind("\n{")
+            json_blob = raw_out[brace + 1 :] if brace != -1 else raw_out[raw_out.find("{") :]
+            return json.loads(json_blob)
 
         executor = _default_exec
 

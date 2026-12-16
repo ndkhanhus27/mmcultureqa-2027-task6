@@ -842,11 +842,27 @@ def _eval_dev_loss(
     return sum(losses) / max(1, len(losses))
 
 
+def _save_trainer_state(ckpt_dir: Path, state: dict[str, Any]) -> Path:
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    path = ckpt_dir / "trainer_state.json"
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def _load_trainer_state(ckpt_dir: Path) -> dict[str, Any] | None:
+    path = ckpt_dir / "trainer_state.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
-    """Fine-tune an open-weight VLM with rsLoRA + NEFTune + cosine LR + best-dev checkpointing."""
+    """Fine-tune an open-weight VLM with rsLoRA + NEFTune + cosine LR + crash-resilient checkpoints."""
     import random
     import torch
-    from peft import LoraConfig, get_peft_model
+    from peft import LoraConfig, PeftModel, get_peft_model
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -887,19 +903,32 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     if precision_mode == "fp16_fp32_vision":
         _apply_fp32_vision_guard(model)
 
-    lora_cfg = LoraConfig(
-        r=int(cfg.get("LORA_R", 32)),
-        lora_alpha=int(cfg.get("LORA_ALPHA", 64)),
-        lora_dropout=float(cfg.get("LORA_DROPOUT", 0.05)),
-        use_rslora=bool(cfg.get("USE_RSLORA", True)),
-        target_modules=list(
-            cfg.get("LORA_TARGETS")
-            or ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
-        ),
-        bias="none",
-        task_type="CAUSAL_LM",
-    )
-    model = get_peft_model(model, lora_cfg)
+    ckpt_latest_dir = out_dir / "checkpoint_latest"
+    resume_ckpt_dir: Path | None = None
+    if cfg.get("RESUME_CHECKPOINT_DIR"):
+        cand = Path(str(cfg["RESUME_CHECKPOINT_DIR"]))
+        if (cand / "trainer_state.json").exists():
+            resume_ckpt_dir = cand
+    elif (ckpt_latest_dir / "trainer_state.json").exists():
+        resume_ckpt_dir = ckpt_latest_dir
+
+    if resume_ckpt_dir is not None and (resume_ckpt_dir / "adapter").exists():
+        print(f"[train_lora] Resuming trainable PEFT adapter from {resume_ckpt_dir / 'adapter'}", flush=True)
+        model = PeftModel.from_pretrained(model, str(resume_ckpt_dir / "adapter"), is_trainable=True)
+    else:
+        lora_cfg = LoraConfig(
+            r=int(cfg.get("LORA_R", 32)),
+            lora_alpha=int(cfg.get("LORA_ALPHA", 64)),
+            lora_dropout=float(cfg.get("LORA_DROPOUT", 0.05)),
+            use_rslora=bool(cfg.get("USE_RSLORA", True)),
+            target_modules=list(
+                cfg.get("LORA_TARGETS")
+                or ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+            ),
+            bias="none",
+            task_type="CAUSAL_LM",
+        )
+        model = get_peft_model(model, lora_cfg)
     model.enable_input_require_grads()
     if bool(cfg.get("GRAD_CHECKPOINTING", True)):
         model.config.use_cache = False
@@ -915,6 +944,9 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     total_steps = max(1, math.ceil(len(train_rows) / grad_accum) * epochs)
     warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.05))))
     eval_every = int(cfg.get("EVAL_EVERY_STEPS", max(1, total_steps // 4)))
+    ckpt_every = int(cfg.get("SAVE_CHECKPOINT_EVERY_STEPS", eval_every))
+    sync_on_best = bool(cfg.get("SYNC_ON_BEST", True))
+    sync_on_ckpt = bool(cfg.get("SYNC_ON_CHECKPOINT", True))
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=base_lr, weight_decay=0.01)
 
@@ -978,22 +1010,59 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     best_step = 0
     best_adapter_dir = out_dir / "best_adapter"
     step = 0
+    start_epoch = 0
+    resume_mb_start = 0
+    resume_order: list[int] | None = None
+
+    if resume_ckpt_dir is not None:
+        st = _load_trainer_state(resume_ckpt_dir)
+        if st:
+            step = int(st.get("step", 0))
+            start_epoch = int(st.get("epoch", 0))
+            resume_mb_start = int(st.get("next_mb_start", 0))
+            best_step = int(st.get("best_step", 0))
+            raw_best = st.get("best_dev_loss")
+            best_dev_loss = float(raw_best) if raw_best is not None else float("inf")
+            eval_history = list(st.get("eval_history") or [])
+            resume_order = list(st.get("order")) if isinstance(st.get("order"), list) else None
+            opt_path = resume_ckpt_dir / "optimizer.pt"
+            if opt_path.exists():
+                optimizer.load_state_dict(torch.load(str(opt_path), map_location="cpu"))
+            print(
+                f"[train_lora] Restored checkpoint: epoch={start_epoch} next_mb_start={resume_mb_start} step={step} best_dev_loss={best_dev_loss}",
+                flush=True,
+            )
+
+    def _sync_progress(tag: str) -> None:
+        try:
+            from src.sync_io import sync_all
+
+            rep = sync_all(out_dir, run_name=out_dir.name)
+            print(f"[train_lora] synced ({tag}) at step={step}: {rep}", flush=True)
+        except Exception as sync_exc:  # noqa: BLE001
+            print(f"[train_lora] sync ({tag}) warning: {sync_exc}", flush=True)
+
     optimizer.zero_grad()
 
     try:
-        for epoch in range(epochs):
-            order = list(range(len(train_rows)))
-            random.shuffle(order)
+        for epoch in range(start_epoch, epochs):
+            if epoch == start_epoch and resume_order is not None and len(resume_order) == len(train_rows):
+                order = resume_order
+                mb_begin = resume_mb_start
+            else:
+                order = list(range(len(train_rows)))
+                random.shuffle(order)
+                mb_begin = 0
             processed_in_accum = 0
-            for mb_start in range(0, len(order), train_bs):
+            for mb_start in range(mb_begin, len(order), train_bs):
                 mb_indices = order[mb_start : mb_start + train_bs]
                 mb_rows = [train_rows[i] for i in mb_indices]
-                cur_accum_div = min(grad_accum, len(order) - mb_start + processed_in_accum)
                 mb_losses = _backward_microbatch(mb_rows, max(1, grad_accum))
                 losses.extend(mb_losses)
                 processed_in_accum += len(mb_rows)
 
-                is_epoch_end = (mb_start + len(mb_rows)) >= len(order)
+                next_mb = mb_start + len(mb_rows)
+                is_epoch_end = next_mb >= len(order)
                 if processed_in_accum >= grad_accum or is_epoch_end:
                     cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
                     for pg in optimizer.param_groups:
@@ -1009,6 +1078,7 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                             f"[train_lora] epoch={epoch+1} step={step}/{total_steps} bs={train_bs} lr={cur_lr:.2e} loss={avg_l:.4f}",
                             flush=True,
                         )
+                    did_sync = False
                     if dev_rows and (step % eval_every == 0 or step == total_steps):
                         d_loss = _eval_dev_loss(model, processor, dev_rows, data_root, prompt_spec, device)
                         eval_history.append({"step": step, "dev_loss": round(d_loss, 6), "lr": cur_lr})
@@ -1026,14 +1096,28 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                                 + "\n",
                                 encoding="utf-8",
                             )
-                            if bool(cfg.get("SYNC_ON_BEST", True)):
-                                try:
-                                    from src.sync_io import sync_all
-
-                                    sync_report = sync_all(out_dir, run_name=out_dir.name)
-                                    print(f"[train_lora] synced best_adapter at step={step}: {sync_report}", flush=True)
-                                except Exception as sync_exc:  # noqa: BLE001
-                                    print(f"[train_lora] sync_on_best warning: {sync_exc}", flush=True)
+                            if sync_on_best:
+                                _sync_progress("best_adapter")
+                                did_sync = True
+                    if ckpt_every > 0 and (step % ckpt_every == 0 or is_epoch_end):
+                        (ckpt_latest_dir / "adapter").mkdir(parents=True, exist_ok=True)
+                        model.save_pretrained(str(ckpt_latest_dir / "adapter"))
+                        torch.save(optimizer.state_dict(), str(ckpt_latest_dir / "optimizer.pt"))
+                        _save_trainer_state(
+                            ckpt_latest_dir,
+                            {
+                                "epoch": epoch + 1 if is_epoch_end else epoch,
+                                "next_mb_start": 0 if is_epoch_end else next_mb,
+                                "step": step,
+                                "best_step": best_step,
+                                "best_dev_loss": best_dev_loss if math.isfinite(best_dev_loss) else None,
+                                "eval_history": eval_history,
+                                "seed": seed,
+                                "order": [] if is_epoch_end else order,
+                            },
+                        )
+                        if sync_on_ckpt and not did_sync:
+                            _sync_progress("checkpoint_latest")
     finally:
         if neft_handle is not None:
             neft_handle.remove()
