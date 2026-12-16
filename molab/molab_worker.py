@@ -36,7 +36,10 @@ def _():
 @app.cell
 def _(mo, os):
     repo_url_input = mo.ui.text(
-        value=os.environ.get("GITHUB_REPO_URL", ""),
+        value=os.environ.get(
+            "GITHUB_REPO_URL",
+            "https://github.com/ndkhanhus27/mmcultureqa-2027-task6.git",
+        ),
         label="GitHub Repo URL (cloned automatically into /tmp/mmcqa_repo if needed)",
         full_width=True,
     )
