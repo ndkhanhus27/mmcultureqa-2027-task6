@@ -67,9 +67,9 @@ def _(mo, os):
         label="Execution Mode",
     )
     worker_id_input = mo.ui.dropdown(
-        options=["w1", "w2", "w3", "all"],
+        options=["w1", "w2", "w3", "w4", "w5", "w6", "all"],
         value=os.environ.get("MMCQA_WORKER_ID", "w1"),
-        label="Worker Slot (use w1, w2, w3 if running 3 Molab tabs in parallel)",
+        label="Worker Slot (use w1..w6 if running multiple Molab tabs in parallel)",
     )
     run_button = mo.ui.run_button(label="Start Molab Worker")
 
