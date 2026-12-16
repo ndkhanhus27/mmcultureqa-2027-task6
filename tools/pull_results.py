@@ -111,6 +111,7 @@ def pull_from_hf(
             token=token,
             allow_patterns=["runs/**"],
             ignore_patterns=ignore,
+            max_workers=1,
         )
     )
     return pull_from_gdrive(runs_root=runs_root, gdrive_dir=snap_dir, include_weights=include_weights)
