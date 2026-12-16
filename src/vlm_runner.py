@@ -1018,6 +1018,22 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                             best_step = step
                             model.save_pretrained(str(best_adapter_dir))
                             processor.save_pretrained(str(best_adapter_dir))
+                            (out_dir / "training_log.json").write_text(
+                                json.dumps(
+                                    {"eval_history": eval_history, "best_step": best_step, "best_dev_loss": best_dev_loss},
+                                    indent=2,
+                                )
+                                + "\n",
+                                encoding="utf-8",
+                            )
+                            if bool(cfg.get("SYNC_ON_BEST", True)):
+                                try:
+                                    from src.sync_io import sync_all
+
+                                    sync_report = sync_all(out_dir, run_name=out_dir.name)
+                                    print(f"[train_lora] synced best_adapter at step={step}: {sync_report}", flush=True)
+                                except Exception as sync_exc:  # noqa: BLE001
+                                    print(f"[train_lora] sync_on_best warning: {sync_exc}", flush=True)
     finally:
         if neft_handle is not None:
             neft_handle.remove()
