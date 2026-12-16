@@ -51,3 +51,9 @@
 ### Update (`19:52Z`) — `Qwen2.5-VL-32B` Greedy Hits `0.857093` (Best Greedy, `BLEU=28.12`, `ROUGE-L=0.5056`, `>=0.90: 221`)
 - **`W3-eval-qwen32b-rslora` (`w1`)**: `BERTScore-F1 = 0.857093` (`P=0.8613`, `R=0.8544`, `BLEU=28.1242`, `ROUGE-L=0.505550`, `Cov=1.0`, `>=0.90: 221`), beating 7B greedy (`0.854514`) by `+0.002580` (`p=0.0315`) even at lower resolution (`262k` vs `401k` px). Does not replace 7B-MBR (`0.858693`) yet; high complementarity (`+441/-521` vs 7B-MBR) predicts a major boost from `W3-mbr-qwen32b-only` and `W3-mbr-32b-7b-e1` (currently sampling on `w1`).
 - Added `W3-mbr-qwen32b-only` (10s single-model 32B MBR ablation) before `W3-mbr-32b-7b-e1` on `w1`.
+
+### Update (`21:33Z`) — Fourth Gate 2 Promotion: `W3-mbr-32b-7b-e1` → **`0.866690`** (`+0.0237` vs E1) & `Qwen3-VL-8B` Greedy → **`0.864283`** (`30.35` BLEU!)
+- **`W3-mbr-32b-7b-e1` PROMOTED (`PASS Gate 2`)**: `BERTScore-F1 = 0.866690` (`P=0.8752`, `R=0.8598`, `BLEU=29.34`, `ROUGE-L=0.5271`, `Cov=1.0`), beating 7B-MBR (`0.858693`) by `+0.007997` (95% CI `[+0.006068, +0.009926]`, `p=0.0000`). Severe `<0.75` errors cut **72%** (`36 → 10`); `>=0.90` answers jumped **84%** (`141 → 259`).
+- **`W4-eval-qwen3vl8b-rslora` (`w2`, greedy)**: `BERTScore-F1 = 0.864283` (`BLEU=30.35`, `ROUGE-L=0.5236`, `best_dev_loss=0.7239` at step 625) — strongest single model by far, beating even `Qwen2.5-VL-32B` MBR (`0.860898`)!
+- **`W5-smoke-qwen3vl32b-train` PASSED (`w1`)**: `Qwen3-VL-32B-Instruct` BF16 (`116s`, 0 OOM, `best_dev_loss=0.8294`). `W5-train-qwen3vl32b-rslora` is now live on `w1`.
+- **Next Queued**: `W4-mbr-4models` (`w2`, combining Qwen3-8B + Qwen2.5-32B + Qwen2.5-7B + E1), `W4b-train-qwen3vl8b-2ep-seed1337` (`w2`, 2-epoch cosine since 1ep loss was still dropping at `0.7239`), and `W5-mbr-5models-grand` (`w1`, all 5 models!).
