@@ -115,7 +115,7 @@
     {
       "id": "W1-mbr-e1-e3",
       "wave": "W1",
-      "enabled": true,
+      "enabled": false,
       "after": ["W1-sample-e1-mbr", "W1-full-e3-native"],
       "set": {
         "MODE": "eval_mbr",
@@ -181,7 +181,7 @@
     {
       "id": "W2-smoke-eval-qwen7b",
       "wave": "W2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W2-train-qwen7b-rslora"],
       "set": {
         "MODE": "eval_greedy",
@@ -201,7 +201,7 @@
     {
       "id": "W2-eval-qwen7b-rslora",
       "wave": "W2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W2-smoke-eval-qwen7b"],
       "set": {
         "MODE": "eval_greedy",
