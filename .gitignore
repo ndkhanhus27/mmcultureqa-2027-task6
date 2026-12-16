@@ -1,0 +1,56 @@
+# Python & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Secrets (NEVER commit tokens or credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kaggle.json
+credentials.json
+token.json
+
+# Heavy outputs, datasets, weights, images, archives
+outputs/
+cache/
+hf_cache/
+media/
+*.zip
+*.tar
+*.tar.gz
+*.parquet
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.wav
+
+# Keep lightweight structured run reports/manifests/scores/submissions metadata
+runs/**/images/
+runs/**/*.zip
+runs/**/*.safetensors
+runs/**/*.pt
+runs/**/*.parquet
+submissions/*.zip
+submissions/*.jsonl
+!runs/.gitkeep
+!submissions/.gitkeep
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

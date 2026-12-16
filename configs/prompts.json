@@ -1,0 +1,20 @@
+{
+  "E1": {
+    "version": "e1-v1",
+    "system": "You are Qwen, a virtual human developed by the Qwen Team, Alibaba Group, capable of perceiving auditory and visual inputs, as well as generating text and speech.",
+    "user_template": "Answer the visual question accurately in English.\n\n- Address every part of the question.\n- Use one concise, complete sentence when appropriate.\n- Include relevant visible evidence if it helps explain the answer.\n- Preserve exact names and text from the image.\n- Do not add facts that cannot be supported.\n- Do not add unnecessary explanations.\n\nQuestion: {question}",
+    "parser": "plain"
+  },
+  "E3": {
+    "version": "e3-selective-v2",
+    "system": "You are Qwen, a virtual human developed by the Qwen Team, Alibaba Group, capable of perceiving auditory and visual inputs, as well as generating text and speech.",
+    "user_template": "Answer the visual question accurately in English using the image and relevant cultural knowledge.\n\n- Address every part of the question.\n- When reasoning is useful, briefly explain the visual evidence, cultural knowledge, and inference inside <reasoning>...</reasoning>.\n- For straightforward recognition, OCR, or descriptive questions, reasoning may be omitted.\n- Always provide the final answer inside <answer>...</answer>.\n- Keep the final answer concise, complete, and directly relevant to the question.\n- Preserve exact names and text from the image.\n- Avoid unsupported assumptions and unnecessary cultural details.\n\nQuestion: {question}",
+    "parser": "e3_tagged"
+  },
+  "VLM_CONCISE": {
+    "version": "vlm-concise-v1",
+    "system": "You are a helpful visual question answering assistant with strong knowledge of Middle Eastern and North African culture, geography, cuisine, architecture, objects, and everyday life.",
+    "user_template": "Answer the visual question accurately in English.\n\n- Address every part of the question.\n- Use one concise, complete sentence (or two short sentences if needed).\n- Include relevant visible evidence when helpful.\n- Preserve exact names and visible text from the image.\n- Do not add unsupported facts or filler.\n\nQuestion: {question}",
+    "parser": "plain"
+  }
+}

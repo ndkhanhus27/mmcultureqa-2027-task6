@@ -1,0 +1,121 @@
+"""Unit tests for Molab queue dependencies, worker safety guards, Drive sync, and Marimo syntax."""
+
+from __future__ import annotations
+
+import json
+import py_compile
+from pathlib import Path
+
+from src.sync_io import make_review_zip, sync_to_gdrive
+from tools.queue_worker import load_queue, run_worker_loop
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_default_queue_is_valid_and_smoke_gated() -> None:
+    q = load_queue(ROOT / "molab" / "queue.json")
+    jobs_by_id = {j["id"]: j for j in q["jobs"]}
+    assert "W0-probe-env" in jobs_by_id
+    assert "W0-smoke-e3" in jobs_by_id
+    assert "W1-full-e3-native" in jobs_by_id
+    assert "W0-smoke-e3" in (jobs_by_id["W1-full-e3-native"].get("after") or [])
+    assert "W0-smoke-e1" in (jobs_by_id["W1-full-e1-anchor"].get("after") or [])
+
+
+def test_molab_worker_notebook_compiles_cleanly() -> None:
+    py_compile.compile(str(ROOT / "molab" / "molab_worker.py"), doraise=True)
+
+
+def test_worker_respects_after_dependencies_and_low_f1_halt(tmp_path: Path) -> None:
+    queue_file = tmp_path / "queue.json"
+    runs_dir = tmp_path / "runs"
+    queue_payload = {
+        "max_session_hours": 1.0,
+        "halt_if_f1_below": 0.50,
+        "halt_after_failures": 2,
+        "auto_git_pull": False,
+        "auto_sync": False,
+        "jobs": [
+            {"id": "smoke_a", "wave": "W0", "enabled": True, "set": {"MODE": "eval_greedy"}},
+            {"id": "full_a", "wave": "W1", "enabled": True, "after": ["smoke_a"], "set": {"MODE": "eval_greedy"}},
+            {"id": "full_b", "wave": "W1", "enabled": True, "after": ["full_a"], "set": {"MODE": "eval_greedy"}},
+        ],
+    }
+    queue_file.write_text(json.dumps(queue_payload), encoding="utf-8")
+
+    order: list[str] = []
+
+    def fake_exec(job: dict, rroot: Path, sync_flag: bool) -> dict:
+        order.append(job["id"])
+        # Trigger low-F1 safety halt on full_a so full_b must NOT run
+        f1 = 0.85 if job["id"] == "smoke_a" else 0.20
+        return {"job_id": job["id"], "run_dir": str(rroot / job["id"]), "mode": "eval_greedy", "metrics": {"BERTScore-F1": f1}}
+
+    run_worker_loop(queue_path=queue_file, runs_root=runs_dir, executor=fake_exec)
+    assert order == ["smoke_a", "full_a"]
+    state = json.loads((runs_dir / "worker_state.json").read_text(encoding="utf-8"))
+    assert state["halt"] is not None
+    assert state["jobs"]["full_b"]["status"] == "pending"
+
+
+def test_worker_respects_halt_file_brake(tmp_path: Path) -> None:
+    queue_file = tmp_path / "queue.json"
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir(parents=True)
+    (runs_dir / "worker.halt").write_text("stop", encoding="utf-8")
+    queue_file.write_text(
+        json.dumps({"auto_git_pull": False, "jobs": [{"id": "j1", "enabled": True, "set": {"MODE": "probe"}}]}),
+        encoding="utf-8",
+    )
+
+    called = []
+    run_worker_loop(queue_path=queue_file, runs_root=runs_dir, executor=lambda j, r, s: called.append(j["id"]) or {})
+    assert called == []
+
+
+def test_worker_dry_run_terminates_in_dependency_order(tmp_path: Path) -> None:
+    res = run_worker_loop(
+        queue_path=ROOT / "molab" / "queue.json",
+        runs_root=tmp_path / "runs",
+        dry_run=True,
+    )
+    assert res["executed"] == [
+        "W0-probe-env",
+        "W0-smoke-e3",
+        "W0-smoke-e1",
+        "W1-full-e3-native",
+        "W1-full-e1-anchor",
+    ]
+
+
+def test_worker_watch_mode_polls_and_exits_at_max_idle_polls(tmp_path: Path) -> None:
+    queue_file = tmp_path / "queue.json"
+    runs_dir = tmp_path / "runs"
+    queue_file.write_text(
+        json.dumps({"auto_git_pull": False, "poll_interval_seconds": 0, "jobs": []}),
+        encoding="utf-8",
+    )
+    res = run_worker_loop(
+        queue_path=queue_file,
+        runs_root=runs_dir,
+        watch=True,
+        max_idle_polls=2,
+        executor=lambda j, r, s: {},
+    )
+    assert res["executed"] == []
+
+
+def test_gdrive_mount_sync_and_review_zip(tmp_path: Path, monkeypatch) -> None:
+    run_dir = tmp_path / "runs" / "20261216_test_run"
+    run_dir.mkdir(parents=True)
+    (run_dir / "scores.json").write_text('{"metrics":{"BERTScore-F1":0.85}}', encoding="utf-8")
+    (run_dir / "big.safetensors").write_bytes(b"weights")
+
+    zip_path = make_review_zip(run_dir)
+    assert zip_path.exists()
+
+    drive_root = tmp_path / "fake_gdrive"
+    monkeypatch.setenv("GDRIVE_SYNC_DIR", str(drive_root))
+    res = sync_to_gdrive(run_dir)
+    assert res["ok"] is True
+    assert (drive_root / "runs" / "20261216_test_run" / "scores.json").exists()

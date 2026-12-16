@@ -1,0 +1,4 @@
+# Lightweight local CPU dependencies for testing, report, compare, and offline MBR
+pytest>=8.0.0
+pyyaml>=6.0.2
+numpy>=1.26.0

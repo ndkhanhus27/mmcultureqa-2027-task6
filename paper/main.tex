@@ -1,0 +1,61 @@
+% Single-blind ACL System Description Paper Skeleton (Max 4 main content pages)
+% Title format required by MMCultureQA SemEval-2027 Task 6:
+% <Team Name> at SemEval-2027 Task 6: <Your Contribution>
+
+\documentclass[11pt]{article}
+\usepackage[final]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+
+\title{TeamName at SemEval-2027 Task 6: Culturally Grounded Textual Visual Question Answering with Scaling, Weight Merging, and mmBERT-MBR}
+
+\author{
+  Author One \quad Author Two \\
+  Affiliation \\
+  \texttt{email@example.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present our system for SemEval-2027 Task 6 (MMCultureQA), Task 2 (Textual Visual QA), on the English MENA track (\texttt{qa\_mena\_en}), which builds on the OASIS benchmark~\citep{alam2025everydaymmqa}. Starting from a numerically stabilized FP16/FP32 LoRA baseline on \texttt{Qwen2.5-VL-3B-Instruct} (0.8435 BERTScore-F1 on 1,000 dev items), we systematically investigate selective reasoning supervision, open-weight VLM backbone scaling with rsLoRA and NEFTune~\citep{jain2024neftune}, Polar Whitening (\texttt{Iso-C}) adapter merging, and Minimum Bayes Risk decoding directly aligned with the official \texttt{mmBERT-base} Layer-17 BERTScore-F1 ranking metric~\citep{zhang2020bertscore}. All promotions are gated by Paired Bootstrap 95\% confidence intervals under strict zero-leakage and open-weight compliance.
+\end{abstract}
+
+\section{Introduction}
+Culturally grounded visual question answering requires both fine-grained visual recognition (objects, OCR, activities, landmarks) and regional cultural knowledge. MMCultureQA at SemEval-2027 Task 6 evaluates open-ended visual QA across multilingual tracks derived from the OASIS dataset~\citep{alam2025everydaymmqa} and associated multimodal cultural studies~\citep{mousi-etal-2026-correct,mousi2026said}.
+
+\section{System Overview}
+Our system combines four modular, strictly open-weight components:
+\begin{enumerate}
+  \item \textbf{Numerically Safe VLM Fine-Tuning}: rsLoRA with NEFTune~\citep{jain2024neftune}, cosine scheduling, and best-dev checkpoint selection (keeping FP32 vision/merger guards for FP16 checkpoints and native BF16 on Blackwell 96GB GPUs).
+  \item \textbf{Multi-Backbone Scaling \& Weight Merging}: Training complementary open-weight VLM backbones and consolidating same-architecture adapters via Linear Soup, TIES, and Polar Whitening (\texttt{Iso-C}).
+  \item \textbf{Metric-Aligned \texttt{mmBERT-MBR} Decoding}: Generating diverse candidate answers (greedy, stochastic sampling, meaning-preserving image TTA, and multi-VLM candidates) and selecting the candidate maximizing expected \texttt{jhu-clsp/mmBERT-base} Layer-17 BERTScore-F1.
+  \item \textbf{Strictly Gated Cultural Retrieval (Ablated)}: Optional public knowledge injection gated by hybrid word/character BM25 + RRF tie-cap thresholds to protect Precision.
+\end{enumerate}
+
+\section{Experimental Setup}
+We train strictly on the 10,000 \texttt{qa\_mena\_en} training items and perform all model selection, ablations, and Paired Bootstrap 95\% CI significance tests (2,000 resamples) on the 1,000 labeled development items using the pinned official EvalAI scorer (\texttt{jhu-clsp/mmBERT-base}, Layer 17, \texttt{idf=False}).
+
+\section{Results and Error Forensics}
+% Auto-generated tables from tools/paper_tables.py:
+% \input{tables/main_results.tex}
+% \input{tables/country_breakdown.tex}
+Placeholder for verified Wave 1--5 tables generated automatically via \texttt{python tools/paper\_tables.py}.
+
+\section{Conclusion}
+We summarize verified findings, negative results (including ablations failing Paired Bootstrap CI), and open-source reproducibility details.
+
+\bibliography{custom}
+
+\appendix
+\section{Prompt Templates and Reproducibility}
+Exact system/user prompt templates, pinned Hugging Face model/adapter revisions, and Red-Team Audit summaries are maintained in the released repository.
+
+\end{document}

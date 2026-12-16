@@ -1,0 +1,210 @@
+{
+  "max_session_hours": 11.2,
+  "poll_interval_seconds": 30,
+  "halt_if_f1_below": 0.45,
+  "halt_after_failures": 3,
+  "auto_git_pull": true,
+  "auto_sync": true,
+  "jobs": [
+    {
+      "id": "W0-probe-env",
+      "wave": "W0",
+      "enabled": true,
+      "allow_low": true,
+      "set": {
+        "MODE": "probe"
+      },
+      "why": "Verify Molab GPU model (RTX Pro 6000 96GB), BF16 support, free disk space, and Drive/HF sync settings."
+    },
+    {
+      "id": "W0-smoke-e3",
+      "wave": "W0",
+      "enabled": true,
+      "after": ["W0-probe-env"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "ADAPTER_KEY": "E3",
+        "PROMPT_KEY": "E3",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 262144,
+        "MAX_NEW_TOKENS": 512,
+        "RUN_SCORER": true
+      },
+      "why": "Smoke Gate (5 dev items) for E3 selective reasoning SFT (best400): verify 0 nonfinite, parser behavior, token budget, and mmBERT Layer-17 scorer."
+    },
+    {
+      "id": "W0-smoke-e1",
+      "wave": "W0",
+      "enabled": true,
+      "after": ["W0-probe-env"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "ADAPTER_KEY": "E1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "RUN_SCORER": true
+      },
+      "why": "Smoke Gate (5 dev items) for E1 anchor reproduction under exact pinned HF revision and official scorer."
+    },
+    {
+      "id": "W1-full-e3-native",
+      "wave": "W1",
+      "enabled": true,
+      "after": ["W0-smoke-e3"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "ADAPTER_KEY": "E3",
+        "PROMPT_KEY": "E3",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 262144,
+        "MAX_NEW_TOKENS": 512,
+        "RUN_SCORER": true
+      },
+      "why": "H0: Full 1,000-item dev evaluation of E3 native config. Promote over E1 (0.843533) only on PASS Gate 2 (Paired Bootstrap 95% CI > 0) with Coverage == 1.0."
+    },
+    {
+      "id": "W1-full-e1-anchor",
+      "wave": "W1",
+      "enabled": true,
+      "after": ["W0-smoke-e1"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "ADAPTER_KEY": "E1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "RUN_SCORER": true
+      },
+      "why": "Reproduce full 1,000-item dev per-sample CSV for E1 under the exact local scorer environment for paired Bootstrap comparison against E3 and future waves."
+    },
+    {
+      "id": "W1-sample-e1-mbr",
+      "wave": "W1",
+      "enabled": false,
+      "after": ["W1-full-e1-anchor"],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "ADAPTER_KEY": "E1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "NUM_SAMPLES": 6,
+        "SAMPLE_TEMPERATURE": 0.55,
+        "SAMPLE_TOP_P": 0.9,
+        "TTA_VARIANTS": ["orig", "crop92"],
+        "RUN_SCORER": true
+      },
+      "why": "H1: Generate diverse candidates (greedy + TTA + stochastic samples) from E1 for offline mmBERT-base Layer-17 MBR decoding. Kill if MBR fails Gate 2 vs greedy."
+    },
+    {
+      "id": "W2-smoke-qwen7b-train",
+      "wave": "W2",
+      "enabled": false,
+      "after": ["W0-probe-env"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "BASE_MODEL_KEY": "qwen25_vl_7b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 42
+      },
+      "why": "H2 Smoke Gate: Verify Qwen2.5-VL-7B-Instruct BF16 rsLoRA + NEFTune training on Molab RTX Pro 6000 (96GB) with 0 nonfinite loss and best-dev checkpoint save."
+    },
+    {
+      "id": "W2-train-qwen7b-rslora",
+      "wave": "W2",
+      "enabled": false,
+      "after": ["W2-smoke-qwen7b-train"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "BASE_MODEL_KEY": "qwen25_vl_7b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "GRAD_ACCUM": 16,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "H2 Backbone Scaling: Fine-tune Qwen2.5-VL-7B-Instruct BF16 rsLoRA + NEFTune on 10,000 qa_mena_en train items to beat 3B anchor on cultural knowledge and visual grounding."
+    },
+    {
+      "id": "W3-smoke-qwen32b-train",
+      "wave": "W3",
+      "enabled": false,
+      "after": ["W0-probe-env"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 8,
+        "BASE_MODEL_KEY": "qwen25_vl_32b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 262144,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.00008,
+        "NUM_EPOCHS": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 42
+      },
+      "why": "H2 32B Smoke Gate: Verify Qwen2.5-VL-32B-Instruct BF16 (~65GB weights) + grad checkpointing + rsLoRA + NEFTune fits cleanly inside 96GB RTX Pro 6000."
+    },
+    {
+      "id": "W9-submit-devtest-e1",
+      "wave": "W9",
+      "enabled": false,
+      "after": ["W0-smoke-e1"],
+      "allow_low": true,
+      "set": {
+        "MODE": "submit_devtest",
+        "RUN_MODE": "full",
+        "SPLIT": "devtest",
+        "ADAPTER_KEY": "E1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "fp16_fp32_vision",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "RUN_SCORER": false
+      },
+      "why": "Generate verified E1 baseline predictions on 1,000 devtest items to validate end-to-end EvalAI submission pipeline before 2027-01-09."
+    }
+  ]
+}

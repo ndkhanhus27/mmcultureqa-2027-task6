@@ -1,0 +1,56 @@
+project: SemEval-2027-Task6-MMCultureQA-Task2-EN
+updated: "2026-12-16"
+task:
+  subtask: "Task 2: Textual Visual QA"
+  config: "qa_mena_en"
+  language: "en"
+  dataset_repo: "QCRI/MMCQA-SemEval27"
+  dataset_revision: "41c0b5b285778c1bbefceb14bacae683fcacfe9b"
+  dev_size: 1000
+  devtest_size: 1000
+  devtest_deadline: "2027-01-09"
+  test_window: "2027-01-10..2027-01-31"
+
+compute:
+  primary_platform: "molab.marimo.io"
+  gpu: "NVIDIA RTX Pro 6000 Blackwell (96GB VRAM)"
+  session_cap_hours: 12.0
+  idle_timeout_minutes: 90
+  sync_targets:
+    - "Google Drive (GDRIVE_SYNC_DIR / RCLONE_REMOTE)"
+    - "Hugging Face Hub (HF_RESULTS_REPO)"
+
+scorer:
+  official_repo_commit: "a0a45bf4f1f007b918e8238aeb41a7aac25c3d2b"
+  bertscore_model: "jhu-clsp/mmBERT-base"
+  bertscore_revision: "c5955035435e2bf121cde7f3c8863ef52ff35d82"
+  num_layers: 17
+
+current_best_anchor:
+  experiment_id: "E1_lora_3b_epoch1"
+  status: "verified_external_bundle"
+  source_run: "qwen25vl3b_lora_dev_e561c2f7bdfe"
+  adapter_repo: "ndkhanhus27/mmcultureqa-qwen2.5-vl-3b-lora"
+  adapter_branch: "e1-epoch1-v1"
+  adapter_revision: "cfe955d5cfe0fbe1193ba2a6cfc6129cc286570e"
+  dev_bertscore_f1: 0.843533
+  dev_bleu: 27.6193
+  dev_rouge_l: 0.465898
+  dev_coverage: 1.0
+  notes: "Baseline anchor carried over from verified full-dev (1,000 items) bundle. Re-run E1 on Molab only to produce matched per-sample CSV / candidate pool for Bootstrap compare and MBR."
+
+hypotheses:
+  - id: H0_molab_env_and_e3_eval
+    title: "Verify Molab RTX Pro 6000 (96GB) environment and evaluate E3 selective reasoning SFT (best step 400) vs E1 on full dev (1,000 items)"
+    status: queued
+    kill_criterion: "Promote E3 over E1 only if full-dev Paired Bootstrap 95% CI > 0 (Gate 2) with Coverage == 1.0 and acceptable parse failure rate."
+
+  - id: H1_mmbert_mbr_e1_e3_and_sampling
+    title: "Optimize expected mmBERT-base Layer-17 BERTScore-F1 via offline/online MBR over diverse candidates from E1 + E3 (+ stochastic sampling / TTA)"
+    status: planned
+    kill_criterion: "Promote MBR only if Paired Bootstrap 95% CI > 0 over best single greedy model on full dev (1,000 items)."
+
+  - id: H2_backbone_scaling_96gb
+    title: "Scale open-weight VLM backbone on Molab RTX Pro 6000 (96GB BF16) — e.g., Qwen2.5-VL-7B/32B-Instruct LoRA — to lift cultural knowledge and visual grounding"
+    status: planned
+    kill_criterion: "Must pass Smoke Gate (<10 min, 0 nonfinite, Coverage == 1.0) and beat current_best_anchor with PASS Gate 2 on full dev."

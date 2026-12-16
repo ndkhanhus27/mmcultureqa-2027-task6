@@ -1,0 +1,115 @@
+{
+  "task": {
+    "name": "SemEval-2027 Task 6: MMCultureQA",
+    "subtask": "Task 2: Textual Visual QA",
+    "config": "qa_mena_en",
+    "language": "en",
+    "region": "mena",
+    "evalai_url": "https://eval.qcri.org/web/challenges/challenge-page/2/overview",
+    "devtest_deadline": "2027-01-09",
+    "test_window": "2027-01-10..2027-01-31"
+  },
+  "dataset": {
+    "repo_id": "QCRI/MMCQA-SemEval27",
+    "revision": "41c0b5b285778c1bbefceb14bacae683fcacfe9b",
+    "splits": {
+      "train": {
+        "rows_file": "qa/mena/train_en.parquet",
+        "images_zip": "archives/images_mena_train.zip",
+        "expected_rows": 10000
+      },
+      "dev": {
+        "rows_file": "qa/mena/dev_en.parquet",
+        "images_zip": "archives/images_mena_dev.zip",
+        "expected_rows": 1000
+      },
+      "devtest": {
+        "rows_file": "qa/mena/devtest_en.parquet",
+        "images_zip": "archives/images_mena_devtest.zip",
+        "expected_rows": 1000
+      }
+    }
+  },
+  "official_scorer": {
+    "repo": "mmcultureqa-semeval27/mmcultureqa",
+    "commit": "a0a45bf4f1f007b918e8238aeb41a7aac25c3d2b",
+    "bertscore_model": "jhu-clsp/mmBERT-base",
+    "bertscore_revision": "c5955035435e2bf121cde7f3c8863ef52ff35d82",
+    "num_layers": 17,
+    "idf": false,
+    "rescale_with_baseline": false,
+    "max_length": 512,
+    "bleu_tokenizer": "flores200"
+  },
+  "base_models": {
+    "qwen25_vl_3b": {
+      "repo_id": "Qwen/Qwen2.5-VL-3B-Instruct",
+      "revision": "66285546d2b821cf421d4f5eb2576359d3770cd3",
+      "default_precision": "fp16_fp32_vision",
+      "notes": "Base VLM used for E1 and E3 adapters."
+    },
+    "qwen25_vl_7b": {
+      "repo_id": "Qwen/Qwen2.5-VL-7B-Instruct",
+      "revision": null,
+      "default_precision": "bf16",
+      "notes": "Fits easily on Molab RTX Pro 6000 (96GB BF16)."
+    },
+    "qwen25_vl_32b": {
+      "repo_id": "Qwen/Qwen2.5-VL-32B-Instruct",
+      "revision": null,
+      "default_precision": "bf16",
+      "notes": "Fits on Molab RTX Pro 6000 (96GB BF16, ~65GB weights)."
+    }
+  },
+  "adapters": {
+    "E1": {
+      "repo_id": "ndkhanhus27/mmcultureqa-qwen2.5-vl-3b-lora",
+      "branch": "e1-epoch1-v1",
+      "revision": "cfe955d5cfe0fbe1193ba2a6cfc6129cc286570e",
+      "tag": "v1-e1-epoch1",
+      "base_model_key": "qwen25_vl_3b",
+      "prompt_key": "E1",
+      "native_max_pixels": 401408,
+      "native_max_new_tokens": 128,
+      "precision_mode": "fp16_fp32_vision",
+      "weights_sha256": "4bf81a36180e5377d9fd1ab43ed495fa0523c73315d382d01b449ada8959baea",
+      "verified_dev_metrics": {
+        "n_items": 1000,
+        "BERTScore-F1": 0.843533,
+        "BLEU": 27.6193,
+        "ROUGE-L": 0.465898,
+        "Coverage": 1.0,
+        "source_run": "qwen25vl3b_lora_dev_e561c2f7bdfe"
+      }
+    },
+    "E3": {
+      "repo_id": "ndkhanhus27/mmcultureqa-qwen2.5-vl-3b-lora",
+      "branch": "e3-reasoning-sft-v3-best400-v1",
+      "revision": "d475ce09631a1a5b1e06c0d5d700a18cdde0fa52",
+      "tag": null,
+      "base_model_key": "qwen25_vl_3b",
+      "prompt_key": "E3",
+      "prompt_version": "e3-selective-v2",
+      "native_max_pixels": 262144,
+      "native_max_new_tokens": 512,
+      "precision_mode": "fp16_fp32_vision",
+      "weights_sha256": "9ca05eca714608e37b05b7cf7ab3b6cb959f38d089219a245ab87adb29e029bd",
+      "notes": "Continues from E1; load base + E3 only (NEVER stack E1 + E3). Dev answer loss 0.919434666633606 at best step 400; full-dev BERTScore-F1 pending."
+    }
+  },
+  "dev_probes": {
+    "repo_id": "ndkhanhus27/mmcultureqa-dev-probes",
+    "low80_rand20": {
+      "branch": "lora-e1-low80-rand20-v1",
+      "revision": "1465928c32e6119c7217e4e99c22b75efb8860b3",
+      "mean_e1_f1": 0.7678593838,
+      "note": "Diagnostic only; do NOT report as full-dev metric."
+    },
+    "stratified100": {
+      "branch": "lora-e1-stratified100-v1",
+      "revision": "a639f5b49de58231b454ce2d89b65585e73bed15",
+      "mean_e1_f1": 0.8283916986,
+      "note": "Diagnostic only; 20 samples per F1 stratum."
+    }
+  }
+}

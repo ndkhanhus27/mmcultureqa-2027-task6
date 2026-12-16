@@ -1,0 +1,5 @@
+repo: https://github.com/mmcultureqa-semeval27/mmcultureqa
+commit: a0a45bf4f1f007b918e8238aeb41a7aac25c3d2b
+bertscore_model: jhu-clsp/mmBERT-base
+bertscore_revision: c5955035435e2bf121cde7f3c8863ef52ff35d82
+num_layers: 17

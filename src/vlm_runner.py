@@ -1,0 +1,861 @@
+"""Unified GPU VLM engine for Molab RTX Pro 6000 (96GB) / Colab / Kaggle.
+
+Supports modes:
+- `probe`: verify GPU, VRAM, BF16, disk space, and Drive/HF sync config.
+- `eval_greedy`: greedy evaluation on dev (smoke or full), resume-safe per-item checkpointing.
+- `sample_candidates`: generate K diverse candidates (greedy + stochastic sampling + optional TTA) for mmBERT-MBR.
+- `train_lora`: LoRA/rsLoRA fine-tuning on qa_mena_en train with dev loss evaluation and adapter export.
+- `submit_devtest` / `submit_test`: run inference on devtest/test and run official format checker.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import platform
+import shutil
+import time
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from src.assets import (
+    format_user_prompt,
+    load_hf_assets,
+    resolve_adapter_spec,
+    resolve_prompt,
+    verify_sha256,
+)
+from src.merging import merge_peft_adapters_on_disk
+from src.parsing import ParseResult, parse_response, summarize_parsing
+from src.retrieval import GatedCulturalRetriever, format_gated_context
+from src.review_html import build_review_html
+from src.scoring import score_predictions
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def run_hardware_probe(out_dir: Path) -> dict[str, Any]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    disk_tmp = shutil.disk_usage("/tmp" if Path("/tmp").exists() else str(out_dir))
+    disk_cwd = shutil.disk_usage(str(out_dir))
+    info: dict[str, Any] = {
+        "timestamp_utc": utc_now_iso(),
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "disk_tmp_free_gb": round(disk_tmp.free / (1024**3), 2),
+        "disk_cwd_free_gb": round(disk_cwd.free / (1024**3), 2),
+        "gdrive_sync_configured": bool(os.environ.get("GDRIVE_SYNC_DIR") or os.environ.get("RCLONE_REMOTE")),
+        "hf_results_repo_configured": bool(os.environ.get("HF_RESULTS_REPO") and os.environ.get("HF_TOKEN")),
+        "cuda_available": False,
+        "gpus": [],
+    }
+    try:
+        import torch
+
+        info["torch_version"] = torch.__version__
+        info["cuda_available"] = bool(torch.cuda.is_available())
+        if torch.cuda.is_available():
+            info["bf16_supported"] = bool(torch.cuda.is_bf16_supported())
+            for idx in range(torch.cuda.device_count()):
+                props = torch.cuda.get_device_properties(idx)
+                info["gpus"].append(
+                    {
+                        "index": idx,
+                        "name": props.name,
+                        "total_vram_gb": round(props.total_memory / (1024**3), 2),
+                        "major": props.major,
+                        "minor": props.minor,
+                    }
+                )
+    except Exception as exc:  # noqa: BLE001
+        info["torch_error"] = str(exc)
+
+    (out_dir / "probe.json").write_text(json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return info
+
+
+def ensure_split_data(split: str, media_root: Path) -> tuple[list[dict[str, Any]], Path]:
+    """Download pinned QCRI/MMCQA-SemEval27 parquet rows and extract images for `split`."""
+    assets = load_hf_assets()
+    ds = assets["dataset"]
+    split_cfg = ds["splits"][split]
+
+    from huggingface_hub import hf_hub_download
+    import pyarrow.parquet as pq
+
+    parquet_path = Path(
+        hf_hub_download(
+            repo_id=ds["repo_id"],
+            filename=split_cfg["rows_file"],
+            repo_type="dataset",
+            revision=ds["revision"],
+        )
+    )
+    rows = pq.read_table(parquet_path).to_pylist()
+
+    images_dir = media_root / "images"
+    marker = media_root / f".extracted_{split}_{ds['revision'][:12]}"
+    if not marker.exists():
+        media_root.mkdir(parents=True, exist_ok=True)
+        zip_path = Path(
+            hf_hub_download(
+                repo_id=ds["repo_id"],
+                filename=split_cfg["images_zip"],
+                repo_type="dataset",
+                revision=ds["revision"],
+            )
+        )
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(media_root)
+        marker.write_text(utc_now_iso(), encoding="utf-8")
+
+    return rows, images_dir.parent
+
+
+def _apply_fp32_vision_guard(model: Any) -> list[str]:
+    """Keep vision encoder + patch merger in FP32 outside autocast (prevents Qwen2.5-VL FP16 '!!!!' bug)."""
+    import torch
+
+    upgraded: list[str] = []
+    # Handle both plain model and PeftModel wrapper
+    base = model.get_base_model() if hasattr(model, "get_base_model") else model
+    for attr in ("visual", "vision_tower", "multi_modal_projector"):
+        mod = getattr(base, attr, None)
+        if mod is None and hasattr(base, "model"):
+            mod = getattr(base.model, attr, None)
+        if mod is not None:
+            mod.to(dtype=torch.float32)
+            orig_forward = mod.forward
+
+            def _make_fp32_forward(fn):
+                def _wrapped(*args, **kwargs):
+                    with torch.amp.autocast(device_type="cuda", enabled=False):
+                        fp32_args = [
+                            a.float() if isinstance(a, torch.Tensor) and a.is_floating_point() else a
+                            for a in args
+                        ]
+                        fp32_kwargs = {
+                            k: (v.float() if isinstance(v, torch.Tensor) and v.is_floating_point() else v)
+                            for k, v in kwargs.items()
+                        }
+                        out = fn(*fp32_args, **fp32_kwargs)
+                        if isinstance(out, torch.Tensor) and not torch.isfinite(out).all():
+                            raise RuntimeError(f"Non-finite values detected in vision module {attr}")
+                        return out
+
+                return _wrapped
+
+            mod.forward = _make_fp32_forward(orig_forward)
+            upgraded.append(attr)
+    return upgraded
+
+
+def load_vlm_and_processor(cfg: dict[str, Any]) -> tuple[Any, Any, dict[str, Any]]:
+    """Load base VLM + optional pinned PEFT adapter (never stacks E1 + E3)."""
+    import torch
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    assets = load_hf_assets()
+    adapter_key = cfg.get("ADAPTER_KEY")
+    adapter_spec = resolve_adapter_spec(adapter_key, assets) if adapter_key else None
+
+    if adapter_spec is not None:
+        base_key = adapter_spec["base_model_key"]
+        base_cfg = assets["base_models"][base_key]
+        model_repo = cfg.get("MODEL_NAME") or base_cfg["repo_id"]
+        model_rev = cfg.get("MODEL_REVISION") or base_cfg.get("revision")
+        precision_mode = cfg.get("PRECISION_MODE") or adapter_spec["precision_mode"]
+    else:
+        base_key = cfg.get("BASE_MODEL_KEY", "qwen25_vl_7b")
+        base_cfg = assets["base_models"].get(base_key, {})
+        model_repo = cfg.get("MODEL_NAME") or base_cfg.get("repo_id")
+        model_rev = cfg.get("MODEL_REVISION") or base_cfg.get("revision")
+        precision_mode = cfg.get("PRECISION_MODE") or base_cfg.get("default_precision", "bf16")
+
+    if not model_repo:
+        raise ValueError("Must provide MODEL_NAME, BASE_MODEL_KEY, or ADAPTER_KEY.")
+
+    dtype = torch.bfloat16 if precision_mode == "bf16" else torch.float16
+    max_pixels = int(
+        cfg.get("MAX_PIXELS")
+        or (adapter_spec["native_max_pixels"] if adapter_spec else 401408)
+    )
+    min_pixels = int(cfg.get("MIN_PIXELS", 256 * 28 * 28))
+
+    processor = AutoProcessor.from_pretrained(
+        model_repo,
+        revision=model_rev,
+        min_pixels=min_pixels,
+        max_pixels=max_pixels,
+    )
+    model = AutoModelForImageTextToText.from_pretrained(
+        model_repo,
+        revision=model_rev,
+        torch_dtype=dtype,
+        attn_implementation=cfg.get("ATTN_IMPL", "sdpa"),
+        device_map="auto",
+    )
+
+    provenance: dict[str, Any] = {
+        "model_repo": model_repo,
+        "model_revision": model_rev,
+        "precision_mode": precision_mode,
+        "torch_dtype": str(dtype),
+        "max_pixels": max_pixels,
+        "min_pixels": min_pixels,
+        "adapter": None,
+    }
+
+    adapter_local_path = cfg.get("ADAPTER_LOCAL_PATH")
+    if adapter_spec is not None or adapter_local_path:
+        from huggingface_hub import snapshot_download
+        from peft import PeftModel
+
+        if adapter_local_path:
+            adapter_dir = Path(adapter_local_path)
+            sha_check = None
+        else:
+            assert adapter_spec is not None
+            adapter_dir = Path(
+                snapshot_download(
+                    repo_id=adapter_spec["repo_id"],
+                    revision=adapter_spec["revision"],
+                )
+            )
+            weights_file = adapter_dir / "adapter_model.safetensors"
+            sha_check = (
+                verify_sha256(weights_file, adapter_spec.get("weights_sha256"))
+                if weights_file.exists()
+                else None
+            )
+
+        model = PeftModel.from_pretrained(model, str(adapter_dir))
+        provenance["adapter"] = {
+            "key": adapter_key,
+            "local_dir": str(adapter_dir),
+            "repo_id": adapter_spec["repo_id"] if adapter_spec else None,
+            "branch": adapter_spec["branch"] if adapter_spec else None,
+            "revision": adapter_spec["revision"] if adapter_spec else None,
+            "weights_check": sha_check,
+        }
+
+    if precision_mode == "fp16_fp32_vision":
+        provenance["fp32_vision_modules"] = _apply_fp32_vision_guard(model)
+
+    model.eval()
+    return model, processor, provenance
+
+
+def _load_image_variant(image_path: Path, variant: str = "orig"):
+    from PIL import Image, ImageEnhance
+
+    img = Image.open(image_path).convert("RGB")
+    if variant == "orig":
+        return img
+    if variant == "crop92":
+        w, h = img.size
+        dx, dy = int(w * 0.04), int(h * 0.04)
+        return img.crop((dx, dy, w - dx, h - dy))
+    if variant == "contrast115":
+        return ImageEnhance.Contrast(img).enhance(1.15)
+    return img
+
+
+def _generate_one(
+    model: Any,
+    processor: Any,
+    image_path: Path,
+    system_prompt: str,
+    user_text: str,
+    max_new_tokens: int,
+    do_sample: bool = False,
+    temperature: float = 0.0,
+    top_p: float = 0.9,
+    image_variant: str = "orig",
+) -> tuple[str, bool, int]:
+    import torch
+
+    img = _load_image_variant(image_path, variant=image_variant)
+    messages = [
+        {"role": "system", "content": [{"type": "text", "text": system_prompt}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "image", "image": img},
+                {"type": "text", "text": user_text},
+            ],
+        },
+    ]
+    text_prompt = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    inputs = processor(text=[text_prompt], images=[img], padding=True, return_tensors="pt")
+    device = next(model.parameters()).device
+    inputs = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in inputs.items()}
+
+    gen_kwargs: dict[str, Any] = {
+        "max_new_tokens": max_new_tokens,
+        "do_sample": do_sample,
+        "use_cache": True,
+    }
+    if do_sample:
+        gen_kwargs["temperature"] = temperature
+        gen_kwargs["top_p"] = top_p
+
+    with torch.inference_mode():
+        output_ids = model.generate(**inputs, **gen_kwargs)
+
+    prompt_len = int(inputs["input_ids"].shape[1])
+    new_ids = output_ids[0][prompt_len:]
+    n_new = int(new_ids.shape[0])
+    hit_limit = n_new >= max_new_tokens
+    raw_text = processor.tokenizer.decode(new_ids, skip_special_tokens=True)
+    return raw_text, hit_limit, n_new
+
+
+def _select_rows(rows: list[dict[str, Any]], cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    selected_ids = cfg.get("SELECTED_IDS") or []
+    if selected_ids:
+        wanted = {str(x) for x in selected_ids}
+        return [r for r in rows if str(r["id"]) in wanted]
+    run_mode = str(cfg.get("RUN_MODE", "smoke")).lower()
+    if run_mode == "smoke":
+        n_smoke = int(cfg.get("SMOKE_N", 5))
+        return rows[:n_smoke]
+    return rows
+
+
+def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Execute `eval_greedy`, `sample_candidates`, `submit_devtest`, or `submit_test`."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    mode = str(cfg.get("MODE", "eval_greedy"))
+    split = str(cfg.get("SPLIT", "devtest" if mode == "submit_devtest" else "dev"))
+    media_root = Path(os.environ.get("MMCQA_MEDIA_ROOT", "/tmp/mmcqa_media"))
+
+    rows_all, data_root = ensure_split_data(split, media_root)
+    rows = _select_rows(rows_all, cfg)
+
+    adapter_key = cfg.get("ADAPTER_KEY")
+    assets = load_hf_assets()
+    adapter_spec = resolve_adapter_spec(adapter_key, assets) if adapter_key else None
+    prompt_key = cfg.get("PROMPT_KEY") or (adapter_spec["prompt_key"] if adapter_spec else "VLM_CONCISE")
+    prompt_spec = resolve_prompt(prompt_key)
+    parser_mode = str(cfg.get("PARSER_MODE") or prompt_spec.get("parser", "plain"))
+    max_new_tokens = int(
+        cfg.get("MAX_NEW_TOKENS")
+        or (adapter_spec["native_max_new_tokens"] if adapter_spec else 128)
+    )
+
+    (out_dir / "prompt.json").write_text(
+        json.dumps(prompt_spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    # Load existing checkpoint for resume
+    ckpt_path = out_dir / "raw_predictions.jsonl"
+    done_by_id: dict[str, dict[str, Any]] = {}
+    if ckpt_path.exists():
+        for line in ckpt_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                obj = json.loads(line)
+                done_by_id[str(obj["id"])] = obj
+
+    model, processor, provenance = load_vlm_and_processor(cfg)
+
+    t0 = time.time()
+    is_sampling = mode == "sample_candidates"
+    num_samples = int(cfg.get("NUM_SAMPLES", 5)) if is_sampling else 1
+    sample_temp = float(cfg.get("SAMPLE_TEMPERATURE", 0.6))
+    sample_top_p = float(cfg.get("SAMPLE_TOP_P", 0.9))
+    tta_variants = list(cfg.get("TTA_VARIANTS") or ["orig"])
+
+    retriever: GatedCulturalRetriever | None = None
+    rag_file = cfg.get("RAG_PASSAGES_FILE")
+    rag_min_score = float(cfg.get("RAG_MIN_SCORE", 6.0))
+    rag_top_k = int(cfg.get("RAG_TOP_K", 1))
+    if rag_file:
+        rag_path = Path(rag_file)
+        if not rag_path.is_absolute():
+            rag_path = ROOT / rag_path
+        if rag_path.exists():
+            retriever = GatedCulturalRetriever.from_jsonl(rag_path)
+    rag_triggered = 0
+
+    with ckpt_path.open("a", encoding="utf-8") as ckpt_fh:
+        for idx, row in enumerate(rows, 1):
+            rid = str(row["id"])
+            if rid in done_by_id:
+                continue
+            img_path = data_root / str(row["image"])
+            question_str = str(row["question"])
+            base_user_text = format_user_prompt(prompt_spec, question_str)
+
+            rag_hits = (
+                retriever.retrieve(
+                    question_str,
+                    top_k=rag_top_k,
+                    min_word_bm25=rag_min_score,
+                    prefer_country=str(row.get("country", "")) or None,
+                )
+                if retriever is not None
+                else []
+            )
+            if rag_hits:
+                rag_triggered += 1
+            rag_prefix = format_gated_context(rag_hits)
+            # In eval_greedy, gated context prepends only if triggered; in sample_candidates,
+            # greedy stays pure and View-4 adds a dedicated RAG candidate (matching TaskQA View-4).
+            user_text = (rag_prefix + base_user_text) if (rag_hits and not is_sampling) else base_user_text
+
+            t_item = time.time()
+            # Always include greedy pass first
+            raw_greedy, hit_limit, n_tokens = _generate_one(
+                model,
+                processor,
+                img_path,
+                prompt_spec["system"],
+                user_text,
+                max_new_tokens=max_new_tokens,
+                do_sample=False,
+                image_variant="orig",
+            )
+            parsed = parse_response(raw_greedy, parser_mode=parser_mode, hit_token_limit=hit_limit)
+            candidates = [parsed.answer]
+            raw_candidates = [
+                {
+                    "variant": "greedy_orig",
+                    "raw": raw_greedy,
+                    "answer": parsed.answer,
+                    "parse_status": parsed.status,
+                    "hit_token_limit": hit_limit,
+                }
+            ]
+
+            if is_sampling:
+                # View-4 gated RAG candidate when evidence passes relevance gate
+                if rag_hits:
+                    r_rag, hl_rag, _ = _generate_one(
+                        model,
+                        processor,
+                        img_path,
+                        prompt_spec["system"],
+                        rag_prefix + base_user_text,
+                        max_new_tokens=max_new_tokens,
+                        do_sample=False,
+                        image_variant="orig",
+                    )
+                    p_rag = parse_response(r_rag, parser_mode=parser_mode, hit_token_limit=hl_rag)
+                    candidates.append(p_rag.answer)
+                    raw_candidates.append(
+                        {"variant": "view4_gated_rag", "raw": r_rag, "answer": p_rag.answer, "parse_status": p_rag.status}
+                    )
+                # Optional deterministic TTA variants
+                for v in tta_variants:
+                    if v == "orig":
+                        continue
+                    r_v, hl_v, _ = _generate_one(
+                        model,
+                        processor,
+                        img_path,
+                        prompt_spec["system"],
+                        base_user_text,
+                        max_new_tokens=max_new_tokens,
+                        do_sample=False,
+                        image_variant=v,
+                    )
+                    p_v = parse_response(r_v, parser_mode=parser_mode, hit_token_limit=hl_v)
+                    candidates.append(p_v.answer)
+                    raw_candidates.append(
+                        {"variant": f"greedy_{v}", "raw": r_v, "answer": p_v.answer, "parse_status": p_v.status}
+                    )
+                # Stochastic samples for MBR
+                for s_idx in range(max(0, num_samples - 1)):
+                    v_s = tta_variants[s_idx % len(tta_variants)]
+                    r_s, hl_s, _ = _generate_one(
+                        model,
+                        processor,
+                        img_path,
+                        prompt_spec["system"],
+                        base_user_text,
+                        max_new_tokens=max_new_tokens,
+                        do_sample=True,
+                        temperature=sample_temp,
+                        top_p=sample_top_p,
+                        image_variant=v_s,
+                    )
+                    p_s = parse_response(r_s, parser_mode=parser_mode, hit_token_limit=hl_s)
+                    candidates.append(p_s.answer)
+                    raw_candidates.append(
+                        {
+                            "variant": f"sample{s_idx + 1}_{v_s}",
+                            "raw": r_s,
+                            "answer": p_s.answer,
+                            "parse_status": p_s.status,
+                        }
+                    )
+
+            record = {
+                "id": rid,
+                "answer": parsed.answer,
+                "reasoning": parsed.reasoning,
+                "raw_output": raw_greedy,
+                "parse_status": parsed.status,
+                "hit_token_limit": hit_limit,
+                "n_new_tokens": n_tokens,
+                "elapsed_s": round(time.time() - t_item, 3),
+                "candidates": candidates,
+                "raw_candidates": raw_candidates,
+            }
+            done_by_id[rid] = record
+            ckpt_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+            ckpt_fh.flush()
+            if idx % 25 == 0 or idx == len(rows):
+                print(
+                    f"[{mode}] {idx}/{len(rows)} ({time.time() - t0:.1f}s) last_id={rid} status={parsed.status}",
+                    flush=True,
+                )
+
+    ordered = [done_by_id[str(r["id"])] for r in rows]
+    pred_rows = [{"id": r["id"], "answer": r["answer"]} for r in ordered]
+    (out_dir / "predictions.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in pred_rows) + "\n", encoding="utf-8"
+    )
+    if is_sampling:
+        cand_rows = [{"id": r["id"], "candidates": r["candidates"]} for r in ordered]
+        (out_dir / "candidates.jsonl").write_text(
+            "\n".join(json.dumps(r, ensure_ascii=False) for r in cand_rows) + "\n", encoding="utf-8"
+        )
+
+    parse_summary = summarize_parsing(
+        [
+            ParseResult(
+                answer=r["answer"],
+                reasoning=r.get("reasoning", ""),
+                status=r.get("parse_status", "unknown"),
+                hit_token_limit=bool(r.get("hit_token_limit", False)),
+            )
+            for r in ordered
+        ]
+    )
+    (out_dir / "parsing_summary.json").write_text(
+        json.dumps(parse_summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    scores_result: dict[str, Any] | None = None
+    has_gold = bool(rows) and all(str(r.get("answer") or "").strip() for r in rows)
+    if has_gold and bool(cfg.get("RUN_SCORER", True)):
+        scores_result = score_predictions(rows, pred_rows, out_dir=out_dir, lang="en", phase=split)
+        build_review_html(
+            run_id=out_dir.name,
+            scores_payload=scores_result["scores"],
+            per_sample=scores_result["per_sample"],
+            raw_by_id=done_by_id,
+            out_path=out_dir / "review.html",
+        )
+
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": mode,
+        "split": split,
+        "n_items": len(rows),
+        "elapsed_s": round(time.time() - t0, 2),
+        "config": cfg,
+        "provenance": provenance,
+        "parsing_summary": parse_summary,
+        "metrics": scores_result["scores"]["metrics"] if scores_result else None,
+    }
+    (out_dir / "run_manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    (out_dir / "bundle_status.json").write_text(
+        json.dumps({"status": "completed", "scored": scores_result is not None}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest
+
+
+def _attach_neftune_hook(model: Any, alpha: float):
+    """Attach NEFTune uniform noise to input embeddings during training (matching TaskQA)."""
+    import torch
+
+    if alpha <= 0.0:
+        return None
+    emb_layer = model.get_input_embeddings()
+    if emb_layer is None:
+        return None
+
+    def _hook(_module, _inp, output):
+        if not _module.training or not isinstance(output, torch.Tensor):
+            return output
+        dims = float(output.shape[1] * output.shape[2]) if output.ndim >= 3 else float(output.numel())
+        mag = alpha / math.sqrt(max(dims, 1.0))
+        noise = torch.empty_like(output).uniform_(-mag, mag)
+        return output + noise
+
+    return emb_layer.register_forward_hook(_hook)
+
+
+def _cosine_lr(step: int, total_steps: int, base_lr: float, warmup_steps: int, min_lr_ratio: float = 0.1) -> float:
+    if total_steps <= 1:
+        return base_lr
+    if step < warmup_steps:
+        return base_lr * float(step + 1) / float(max(1, warmup_steps))
+    progress = float(step - warmup_steps) / float(max(1, total_steps - warmup_steps))
+    progress = min(max(progress, 0.0), 1.0)
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return base_lr * (min_lr_ratio + (1.0 - min_lr_ratio) * cosine)
+
+
+def _eval_dev_loss(
+    model: Any,
+    processor: Any,
+    dev_rows: list[dict[str, Any]],
+    data_root: Path,
+    prompt_spec: dict[str, Any],
+    device: Any,
+) -> float:
+    import torch
+
+    model.eval()
+    losses: list[float] = []
+    with torch.inference_mode():
+        for row in dev_rows:
+            img = _load_image_variant(data_root / str(row["image"]))
+            user_text = format_user_prompt(prompt_spec, str(row["question"]))
+            answer = str(row["answer"]).strip()
+            messages = [
+                {"role": "system", "content": [{"type": "text", "text": prompt_spec["system"]}]},
+                {"role": "user", "content": [{"type": "image", "image": img}, {"type": "text", "text": user_text}]},
+                {"role": "assistant", "content": [{"type": "text", "text": answer}]},
+            ]
+            prompt_only = processor.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
+            full_text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+            full_inputs = processor(text=[full_text], images=[img], return_tensors="pt")
+            prompt_inputs = processor(text=[prompt_only], images=[img], return_tensors="pt")
+
+            labels = full_inputs["input_ids"].clone()
+            labels[:, : int(prompt_inputs["input_ids"].shape[1])] = -100
+            batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
+            batch["labels"] = labels.to(device)
+            out = model(**batch)
+            if torch.isfinite(out.loss):
+                losses.append(float(out.loss.item()))
+    model.train()
+    return sum(losses) / max(1, len(losses))
+
+
+def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Fine-tune an open-weight VLM with rsLoRA + NEFTune + cosine LR + best-dev checkpointing."""
+    import random
+    import torch
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    seed = int(cfg.get("SEED", 42))
+    random.seed(seed)
+    torch.manual_seed(seed)
+
+    media_root = Path(os.environ.get("MMCQA_MEDIA_ROOT", "/tmp/mmcqa_media"))
+    train_rows, data_root = ensure_split_data("train", media_root)
+    dev_rows, _ = ensure_split_data("dev", media_root)
+
+    run_mode = str(cfg.get("RUN_MODE", "smoke")).lower()
+    if run_mode == "smoke":
+        train_rows = train_rows[: int(cfg.get("SMOKE_TRAIN_N", 16))]
+        dev_rows = dev_rows[: int(cfg.get("SMOKE_N", 5))]
+    else:
+        dev_eval_n = int(cfg.get("DEV_LOSS_EVAL_N", 200))
+        dev_rows = dev_rows[:dev_eval_n]
+
+    assets = load_hf_assets()
+    base_key = cfg.get("BASE_MODEL_KEY", "qwen25_vl_7b")
+    base_cfg = assets["base_models"].get(base_key, {})
+    model_repo = cfg.get("MODEL_NAME") or base_cfg["repo_id"]
+    model_rev = cfg.get("MODEL_REVISION") or base_cfg.get("revision")
+    precision_mode = cfg.get("PRECISION_MODE", "bf16")
+    dtype = torch.bfloat16 if precision_mode == "bf16" else torch.float16
+    max_pixels = int(cfg.get("MAX_PIXELS", 401408))
+    prompt_spec = resolve_prompt(cfg.get("PROMPT_KEY", "E1"))
+
+    processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev, max_pixels=max_pixels)
+    model = AutoModelForImageTextToText.from_pretrained(
+        model_repo,
+        revision=model_rev,
+        torch_dtype=dtype,
+        attn_implementation=cfg.get("ATTN_IMPL", "sdpa"),
+        device_map="auto",
+    )
+    if precision_mode == "fp16_fp32_vision":
+        _apply_fp32_vision_guard(model)
+
+    lora_cfg = LoraConfig(
+        r=int(cfg.get("LORA_R", 32)),
+        lora_alpha=int(cfg.get("LORA_ALPHA", 64)),
+        lora_dropout=float(cfg.get("LORA_DROPOUT", 0.05)),
+        use_rslora=bool(cfg.get("USE_RSLORA", True)),
+        target_modules=list(
+            cfg.get("LORA_TARGETS")
+            or ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+        ),
+        bias="none",
+        task_type="CAUSAL_LM",
+    )
+    model = get_peft_model(model, lora_cfg)
+    model.enable_input_require_grads()
+    if bool(cfg.get("GRAD_CHECKPOINTING", True)):
+        model.gradient_checkpointing_enable()
+
+    neft_alpha = float(cfg.get("NEFT_ALPHA", 5.0))
+    neft_handle = _attach_neftune_hook(model, neft_alpha)
+
+    base_lr = float(cfg.get("LEARNING_RATE", 1e-4))
+    epochs = int(cfg.get("NUM_EPOCHS", 1))
+    grad_accum = int(cfg.get("GRAD_ACCUM", 16))
+    total_steps = max(1, math.ceil(len(train_rows) / grad_accum) * epochs)
+    warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.05))))
+    eval_every = int(cfg.get("EVAL_EVERY_STEPS", max(1, total_steps // 4)))
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=base_lr, weight_decay=0.01)
+
+    t0 = time.time()
+    model.train()
+    device = next(model.parameters()).device
+    losses: list[float] = []
+    eval_history: list[dict[str, Any]] = []
+    best_dev_loss = float("inf")
+    best_step = 0
+    best_adapter_dir = out_dir / "best_adapter"
+    step = 0
+    optimizer.zero_grad()
+
+    try:
+        for epoch in range(epochs):
+            order = list(range(len(train_rows)))
+            random.shuffle(order)
+            for idx, r_idx in enumerate(order, 1):
+                row = train_rows[r_idx]
+                img = _load_image_variant(data_root / str(row["image"]))
+                user_text = format_user_prompt(prompt_spec, str(row["question"]))
+                answer = str(row["answer"]).strip()
+                messages = [
+                    {"role": "system", "content": [{"type": "text", "text": prompt_spec["system"]}]},
+                    {"role": "user", "content": [{"type": "image", "image": img}, {"type": "text", "text": user_text}]},
+                    {"role": "assistant", "content": [{"type": "text", "text": answer}]},
+                ]
+                prompt_only = processor.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
+                full_text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+                full_inputs = processor(text=[full_text], images=[img], return_tensors="pt")
+                prompt_inputs = processor(text=[prompt_only], images=[img], return_tensors="pt")
+
+                labels = full_inputs["input_ids"].clone()
+                labels[:, : int(prompt_inputs["input_ids"].shape[1])] = -100
+
+                batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
+                batch["labels"] = labels.to(device)
+                out = model(**batch)
+                loss = out.loss / grad_accum
+                if not torch.isfinite(loss):
+                    raise RuntimeError(f"Non-finite loss at epoch {epoch} item {idx}")
+                loss.backward()
+                losses.append(float(out.loss.item()))
+
+                if idx % grad_accum == 0 or idx == len(train_rows):
+                    cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
+                    for pg in optimizer.param_groups:
+                        pg["lr"] = cur_lr
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    optimizer.step()
+                    optimizer.zero_grad()
+                    step += 1
+                    if step % 10 == 0 or idx == len(train_rows):
+                        avg_l = sum(losses[-grad_accum:]) / max(1, len(losses[-grad_accum:]))
+                        print(
+                            f"[train_lora] epoch={epoch+1} step={step}/{total_steps} lr={cur_lr:.2e} loss={avg_l:.4f}",
+                            flush=True,
+                        )
+                    if dev_rows and (step % eval_every == 0 or step == total_steps):
+                        d_loss = _eval_dev_loss(model, processor, dev_rows, data_root, prompt_spec, device)
+                        eval_history.append({"step": step, "dev_loss": round(d_loss, 6), "lr": cur_lr})
+                        print(f"[train_lora] step={step} dev_loss={d_loss:.4f} (best={best_dev_loss:.4f})", flush=True)
+                        if d_loss < best_dev_loss:
+                            best_dev_loss = d_loss
+                            best_step = step
+                            model.save_pretrained(str(best_adapter_dir))
+                            processor.save_pretrained(str(best_adapter_dir))
+    finally:
+        if neft_handle is not None:
+            neft_handle.remove()
+
+    adapter_dir = out_dir / "adapter"
+    model.save_pretrained(str(adapter_dir))
+    processor.save_pretrained(str(adapter_dir))
+    if not best_adapter_dir.exists():
+        model.save_pretrained(str(best_adapter_dir))
+        processor.save_pretrained(str(best_adapter_dir))
+
+    (out_dir / "prompt.json").write_text(json.dumps(prompt_spec, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "training_log.json").write_text(
+        json.dumps({"eval_history": eval_history, "best_step": best_step, "best_dev_loss": best_dev_loss}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": "train_lora",
+        "model_repo": model_repo,
+        "model_revision": model_rev,
+        "precision_mode": precision_mode,
+        "neft_alpha": neft_alpha,
+        "seed": seed,
+        "train_items": len(train_rows),
+        "dev_eval_items": len(dev_rows),
+        "optimizer_steps": step,
+        "mean_train_loss": round(sum(losses) / max(1, len(losses)), 6),
+        "best_step": best_step,
+        "best_dev_loss": round(best_dev_loss, 6) if math.isfinite(best_dev_loss) else None,
+        "elapsed_s": round(time.time() - t0, 2),
+        "adapter_dir": str(adapter_dir),
+        "best_adapter_dir": str(best_adapter_dir),
+        "config": cfg,
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
+def run_merge_adapters(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Merge multiple same-architecture PEFT adapters using Linear Soup, TIES, or Iso-C."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    sources = [Path(p) for p in (cfg.get("MERGE_ADAPTERS") or [])]
+    method = str(cfg.get("MERGE_METHOD", "iso_c"))
+    weights = cfg.get("MERGE_WEIGHTS")
+    out_rank = cfg.get("MERGE_OUT_RANK")
+    density = float(cfg.get("MERGE_DENSITY", 0.5))
+    norm_preserve = bool(cfg.get("MERGE_NORM_PRESERVE", False))
+
+    merged_dir = out_dir / "merged_adapter"
+    report = merge_peft_adapters_on_disk(
+        adapter_dirs=sources,
+        out_dir=merged_dir,
+        method=method,
+        weights=weights,
+        out_rank=out_rank,
+        density=density,
+        norm_preserve=norm_preserve,
+    )
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": "merge_adapters",
+        "merged_adapter_dir": str(merged_dir),
+        "merge_report": report,
+        "config": cfg,
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
