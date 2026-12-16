@@ -90,8 +90,12 @@ def test_worker_respects_remote_queue_halt_flag(tmp_path: Path) -> None:
 def test_worker_dry_run_terminates_in_dependency_order(tmp_path: Path) -> None:
     q = load_queue(ROOT / "molab" / "queue.json")
     enabled_jobs = [j for j in q["jobs"] if j.get("enabled", True)]
+    q_copy = dict(q)
+    q_copy["halt"] = False
+    tmp_q = tmp_path / "queue_no_halt.json"
+    tmp_q.write_text(json.dumps(q_copy), encoding="utf-8")
     res = run_worker_loop(
-        queue_path=ROOT / "molab" / "queue.json",
+        queue_path=tmp_q,
         runs_root=tmp_path / "runs",
         dry_run=True,
     )

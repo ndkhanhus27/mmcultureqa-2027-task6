@@ -1,4 +1,5 @@
 {
+  "halt": true,
   "max_session_hours": 11.2,
   "poll_interval_seconds": 30,
   "halt_if_f1_below": 0.45,
@@ -19,7 +20,7 @@
     {
       "id": "W0-smoke-e3",
       "wave": "W0",
-      "enabled": true,
+      "enabled": false,
       "after": ["W0-probe-env"],
       "set": {
         "MODE": "eval_greedy",
@@ -57,7 +58,7 @@
     {
       "id": "W1-full-e3-native",
       "wave": "W1",
-      "enabled": true,
+      "enabled": false,
       "after": ["W0-smoke-e3"],
       "set": {
         "MODE": "eval_greedy",
