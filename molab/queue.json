@@ -1133,7 +1133,7 @@
       "id": "W5-sample-qwen3vl32b-mbr",
       "wave": "W5",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W5b-eval-qwen3vl32b-hires401k"
       ],
@@ -1163,7 +1163,7 @@
       "id": "W5-mbr-qwen3vl32b-only",
       "wave": "W5",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W5-sample-qwen3vl32b-mbr"
       ],
@@ -1250,7 +1250,7 @@
       "id": "W5b-eval-qwen3vl32b-hires401k",
       "wave": "W5",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "set": {
         "MODE": "eval_greedy",
@@ -1271,7 +1271,7 @@
       "id": "W6-merge-qwen3vl8b-isoc-v1",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
@@ -1293,7 +1293,7 @@
       "id": "W6-eval-qwen3vl8b-isoc-v1",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-merge-qwen3vl8b-isoc-v1"
       ],
@@ -1316,7 +1316,7 @@
       "id": "W6-merge-qwen3vl8b-ties-v1",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-eval-qwen3vl8b-isoc-v1"
       ],
@@ -1341,7 +1341,7 @@
       "id": "W6-eval-qwen3vl8b-ties-v1",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-merge-qwen3vl8b-ties-v1"
       ],
@@ -1364,7 +1364,7 @@
       "id": "W6-train-qwen3vl8b-1ep-seed777",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-eval-qwen3vl8b-ties-v1"
       ],
@@ -1393,7 +1393,7 @@
       "id": "W6-eval-qwen3vl8b-1ep-seed777",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-train-qwen3vl8b-1ep-seed777"
       ],
@@ -1416,7 +1416,7 @@
       "id": "W6-merge-qwen3vl8b-3seed-isoc",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-eval-qwen3vl8b-1ep-seed777"
       ],
@@ -1442,7 +1442,7 @@
       "id": "W6-eval-qwen3vl8b-3seed-isoc",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-merge-qwen3vl8b-3seed-isoc"
       ],
@@ -1465,7 +1465,7 @@
       "id": "W6b-eval-qwen3vl8b-gated-rag",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6-eval-qwen3vl8b-ties-v1"
       ],
@@ -1491,7 +1491,7 @@
       "id": "W7-smoke-qwen3vl8b-simpo",
       "wave": "W7",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W6b-eval-qwen3vl8b-gated-rag"
       ],
@@ -1519,7 +1519,7 @@
       "id": "W7-train-qwen3vl8b-simpo",
       "wave": "W7",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W7-smoke-qwen3vl8b-simpo"
       ],
@@ -1550,7 +1550,7 @@
       "id": "W7-eval-qwen3vl8b-simpo",
       "wave": "W7",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W7-train-qwen3vl8b-simpo"
       ],
@@ -1589,6 +1589,28 @@
         "RUN_SCORER": false
       },
       "why": "Generate verified E1 baseline predictions on 1,000 devtest items to validate end-to-end EvalAI submission pipeline before 2027-01-09."
+    },
+    {
+      "id": "W9-submit-devtest-qwen3vl32b-hires401k",
+      "wave": "W9",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "submit_devtest",
+        "RUN_MODE": "full",
+        "SPLIT": "devtest",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": false
+      },
+      "why": "Final Single-Model EvalAI Dev-Test Submission: Qwen3-VL-32B-Instruct BF16 rsLoRA @ 401k px (best single-model checkpoint: 0.866839 greedy / 0.870343 single-MBR on full 1,000 dev)."
     }
   ]
 }

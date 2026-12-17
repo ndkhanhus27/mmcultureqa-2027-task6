@@ -57,3 +57,17 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
   2. **Arabic/Protest Sign OCR**: Misread Libyan protest banners (`#02`) and Moroccan student repatriation signs (`#22`).
   3. **Fine-Grained Visual Grounding**: Confused pistachio ice cream roll with flatbread (`#20`) and horses with camels (`#29`).
 - **Strategic Implication**: 3B backbone capacity is the primary bottleneck; scaling to `Qwen2.5-VL-7B/32B` + cross-family open-weight VLMs + `mmBERT-MBR` directly targets all three failure modes.
+
+
+### Wave 5b — Single-Model Resolution Ablation (`Qwen3-VL-32B` `262k px` → `401k px`)
+- **Run**: `20261217T050421Z_W5b-eval-qwen3vl32b-hires401k` (`N=1,000` dev, `Coverage=1.0000`)
+- **Result**: **`0.866839` BERTScore-F1** (`P=0.873437 / R=0.861879`, `BLEU=30.8048`, `ROUGE-L=0.530301`, `<0.75: 20`, `>=0.90: 263`).
+- **Matched-Control Gate 2 (`32B 262k px` `0.864239` → `32B 401k px` `0.866839`)**: **PASS Gate 2** (`Delta +0.002600`, 95% CI `[+0.000711, +0.004253]`, `p=0.0045`, `+369/-311/=320`, Harm `12.70%`). Zero retraining — pure inference resolution scaling confirmed our Worst-30 forensic diagnosis that `262k px` bottlenecked Arabic OCR & fine-grained details.
+- **Gate 2 vs Best Single-Model Greedy Anchor (`Qwen3-VL-8B` `401k px` `0.864283`)**: `Delta +0.002556` (`p=0.0265`, `+500/-424/=76`), 95% CI `[-0.000038, +0.005105]` — narrowly missed `ci_low > 0` by `0.000038` due to cross-scale variance (`23.9%` harm). Anchor remains `Qwen3-VL-8B` (`0.864283` greedy / `0.868270` single-MBR) pending `W5-mbr-qwen3vl32b-only` (`401k px`).
+
+
+### Wave 6a — Single-Model Zero-Overhead `Iso-C` Adapter Merge (`Qwen3-VL-8B` `s42` + `s1337`)
+- **Run**: `20261217T062252Z_W6-eval-qwen3vl8b-isoc-v1` (`N=1,000` dev, `Coverage=1.0000`)
+- **Result**: **`0.860470` BERTScore-F1** (`P=0.862504 / R=0.860296`, `BLEU=29.6982`, `ROUGE-L=0.514181`).
+- **Gate 2 vs Single-Model Greedy Anchor (`0.864283`)**: **FAIL Gate 2** (`Delta -0.003812`, 95% CI `[-0.006078, -0.001733]`, `p=1.0000`, `BERTScore-P: -0.007428`, `BERTScore-R: +0.000020`, Harm `22.20%`).
+- **Diagnosis**: Iso-C isotropic singular-value equalization amplified tail singular directions from the overfitted 2-epoch `seed1337` checkpoint (`0.8602`), collapsing Precision by `-0.0074`.

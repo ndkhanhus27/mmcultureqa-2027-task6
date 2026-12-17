@@ -71,3 +71,16 @@
   1. Zero-overhead **`Iso-C` & `TIES`** adapter merging (`W6-merge/eval-qwen3vl8b-isoc-v1`, `ties-v1`, `3seed-isoc`).
   2. Zero-leakage **Gated Cultural RAG** (`RAG_FROM_TRAIN=true`, `min_word_bm25=12.0`, `W6b-eval-qwen3vl8b-gated-rag`).
   3. Zero-overhead **`mmBERT`-aligned `SimPO`** (`MODE: "train_simpo"`, `W7-smoke/train/eval-qwen3vl8b-simpo`, 1,200 `train`-only on-policy hard negatives scored by exact `mmBERT` Layer-17 F1).
+
+
+## 2026-12-17 05:45Z — Wave 5b Hi-Res `Qwen3-VL-32B` (`401k px`) Eval & Hard Stop Tracking
+- **Pulled `20261217T050421Z_W5b-eval-qwen3vl32b-hires401k`**: **`0.866839`** (`P=0.873437`, `R=0.861879`, `BLEU=30.8048`, `ROUGE-L=0.530301`, `Cov=1.0000`).
+- **Matched-Control Resolution Ablation (`32B 262k -> 401k`)**: **PASS Gate 2** (`+0.002600`, 95% CI `[+0.000711, +0.004253]`, `p=0.0045`).
+- **Vs Single-Model Greedy Anchor (`Q3-8B` `0.864283`)**: `+0.002556`, 95% CI `[-0.000038, +0.005105]`, `p=0.0265` (narrowly **FAIL Gate 2** by `0.000038`; Hard-Stop counter = `1/3` consecutive failures).
+- **Next**: Waiting on `w1` (`W5-sample-qwen3vl32b-mbr` @ `401k px` → `W5-mbr-qwen3vl32b-only`) and `w2` (`W6` Iso-C/TIES merges, `W6b` Gated RAG, `W7` SimPO).
+
+
+## 2026-12-17 06:45Z — Wave 6a `Iso-C` Merge Eval (FAIL Gate 2; Hard-Stop Counter = `2/3`)
+- **Pulled `20261217T062252Z_W6-eval-qwen3vl8b-isoc-v1`**: **`0.860470`** (`P=0.862504`, `R=0.860296`, `BLEU=29.6982`, `ROUGE-L=0.514181`, `Cov=1.0000`).
+- **Gate 2 vs `W4-eval-qwen3vl8b-rslora` (`0.864283`)**: **FAIL Gate 2** (`Delta -0.003812`, 95% CI `[-0.006078, -0.001733]`, `p=1.0000`).
+- **Hard-Stop Counter**: **`2 / 3`** consecutive Gate-2 failures. Next pull in 15 min for `W5-mbr-qwen3vl32b-only` (`w1`, `401k px` single-model MBR).

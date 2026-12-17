@@ -1,5 +1,5 @@
 project: SemEval-2027-Task6-MMCultureQA-Task2-EN
-updated: "2026-12-16"
+updated: "2026-12-17"
 task:
   subtask: "Task 2: Textual Visual QA"
   config: "qa_mena_en"
@@ -50,7 +50,7 @@ current_best_anchor:
   dev_bleu_greedy: 30.3468
   dev_rouge_l_greedy: 0.523603
   dev_coverage: 1.0
-  notes: "Strict Single-Model Inference anchor (0.864283 greedy / 0.868270 single-MBR). W5 Qwen3-VL-32B-Instruct (dev_loss=0.6815) eval is currently running on w1; w2 pivoted to Iso-C/TIES adapter merging, Gated Cultural RAG, and SimPO/distillation."
+  notes: "Strict Single-Model Inference anchor (0.864283 greedy / 0.868270 single-MBR). W5b Qwen3-VL-32B @ 401k px greedy hit 0.866839 (+0.002600 vs 32B 262k px PASS Gate 2; vs Q3-8B greedy CI [-0.000038, +0.005105] FAIL #1). W6 Iso-C merge (s42+s1337) hit 0.860470 (-0.003812 vs Q3-8B greedy, CI [-0.006078, -0.001733] FAIL #2). Hard Stop: Wave cap W5b-W7 only; early stop on 3 consecutive Gate-2 failures (current: 2/3)."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

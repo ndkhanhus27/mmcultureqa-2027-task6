@@ -125,8 +125,15 @@ def test_worker_watch_mode_polls_and_exits_at_max_idle_polls(tmp_path: Path) -> 
 
 
 def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
-    q = load_queue(ROOT / "molab" / "queue.json")
-    q["halt"] = False
+    q = {
+        "halt": False,
+        "jobs": [
+            {"id": "job-w1-a", "worker": "w1", "enabled": True, "after": [], "set": {"MODE": "probe"}},
+            {"id": "job-w1-b", "worker": "w1", "enabled": True, "after": ["job-w1-a"], "set": {"MODE": "probe"}},
+            {"id": "job-w2-a", "worker": "w2", "enabled": True, "after": [], "set": {"MODE": "probe"}},
+            {"id": "job-disabled", "worker": "w2", "enabled": False, "after": [], "set": {"MODE": "probe"}},
+        ],
+    }
     q_path = tmp_path / "queue.json"
     q_path.write_text(json.dumps(q), encoding="utf-8")
 
@@ -148,17 +155,8 @@ def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
         dry_run=True,
         worker_id="w3",
     )
-    enabled_w1 = {
-        j["id"] for j in q["jobs"] if j.get("enabled", False) and j.get("worker", "w1") == "w1"
-    }
-    enabled_w2 = {
-        j["id"] for j in q["jobs"] if j.get("enabled", False) and j.get("worker", "w1") == "w2"
-    }
-    assert enabled_w1, "Expected at least one enabled w1 job in queue.json"
-    assert enabled_w2, "Expected at least one enabled w2 job in queue.json"
-    assert set(res_w1["executed"]) == enabled_w1
-    assert set(res_w2["executed"]) == enabled_w2
-    assert set(res_w1["executed"]).isdisjoint(set(res_w2["executed"]))
+    assert res_w1["executed"] == ["job-w1-a", "job-w1-b"]
+    assert res_w2["executed"] == ["job-w2-a"]
     assert res_w3["executed"] == []
 
 
