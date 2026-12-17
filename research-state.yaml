@@ -40,15 +40,16 @@ single_model_reference:
   dev_bertscore_f1_single_mbr: 0.870343
 
 current_best_anchor:
-  experiment_id: "W4_mbr_4models_cross_gen_ensemble"
+  experiment_id: "W11b_mbr_orchestrated_specialists"
   status: "active_orchestration_anchor"
-  source_run: "20261216T213353Z_W4-mbr-4models"
+  source_run: "20261217T115851Z_W11b-mbr-orchestrated-specialists"
+  previous_anchor_run: "20261216T213353Z_W4-mbr-4models"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  dev_bertscore_f1: 0.873162
-  dev_bleu: 31.6304
-  dev_rouge_l: 0.544461
+  dev_bertscore_f1: 0.876238
+  dev_bleu: 32.4114
+  dev_rouge_l: 0.550483
   dev_coverage: 1.0
-  notes: "Active orchestration baseline to beat (Gate 2 Paired Bootstrap 95% CI ci_low > 0 on full 1,000 dev). Running W8a/W8b/W9a/W10 specialist waves on w1 & w2, followed by W11 Multi-VLM & Specialist Orchestration Wave (cap W11, Global Early Stop on 3 consecutive Gate-2 fails vs 0.873162)."
+  notes: "PROMOTED ON PASS GATE 2 vs W4-mbr-4models (0.873162 -> 0.876238, Delta +0.003076, 95% CI [+0.001374, +0.004707], p=0.0000, +381/-296/=323). Combines Qwen3-VL-32B (401k MBR + 786k Hi-Res + W8b Gated Self-OCR) + Qwen3-VL-8B + Qwen2.5-VL-32B + Qwen2.5-VL-7B + E1 3B. Also W11a = 0.875891 (PASS Gate 2 vs 0.873162, p=0.0010). Awaiting W11c-eval (0.887314 smoke) and W11d-mbr-grand-orchestration on w1."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

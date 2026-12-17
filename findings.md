@@ -89,3 +89,16 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Result**: **`0.868156` BERTScore-F1** (`P=0.874287 / R=0.863818`, `BLEU=31.4717`, `ROUGE-L=0.534468`).
 - **Gate 2 vs `W5b-eval-qwen3vl32b-hires401k` (`0.866839`)**: `Delta +0.001318`, 95% CI `[-0.000394, +0.003137]`, `p=0.0665` (`+354/-322/=324`, Harm `13.40%`). Zero-retraining `786k px` pushes single-model greedy up to within `0.0001` of `8B` single-MBR (`0.868270`), though narrowly shy of Gate 2 significance against `401k px`.
 - **Policy Switch (`orchestration_multi_vlm`)**: Lifted `strict_single_model` to 100% open-weight, zero-leakage **Multi-Model & Specialist Orchestration**. Unlocked **`W4-mbr-4models` (`0.873162`)** as the active baseline anchor to beat under **Wave Cap = W11** and **Global Early Stop = 3 consecutive Gate-2 fails vs `0.873162`**.
+
+
+### Sprint 2 Wave 8b — Gated Self-OCR Diagnostics (`W8b-eval-qwen3vl32b-gated-ocr`)
+- **Run**: `20261217T104442Z_W8b-eval-qwen3vl32b-gated-ocr` (`N=1,000` dev, `Coverage=1.0000`, `elapsed=1234s`).
+- **Result**: **`0.866057` BERTScore-F1** (`P=0.872557 / R=0.861260`, `BLEU=30.8728`, `ROUGE-L=0.528899`).
+- **Gate 2 vs `W5b` (`0.866839`)**: `Delta -0.000782`, 95% CI `[-0.001929, +0.000413]`, `p=0.9055` (**FAIL Gate 2**; Axis W8 Consecutive Fails = `2/2` → W8 greedy axis complete, feeding diverse `W8a` & `W8b` candidates into W11 Orchestration Wave).
+- **Important Qualitative Finding**: The self-OCR pass triggered on `65` items (`58` injected) and successfully recovered key Arabic text on Worst-30 failures (e.g., Libyan protest banner `"عفواً: إخوتنا العرب لا تتدخلوا في شؤوننا الداخلية..."`), which makes `W8b` valuable as an **orthogonal specialist candidate** inside W11 MBR (`W11b` / `W11d`).
+
+
+### Sprint 2 Wave 11a & 11b — Multi-VLM & Specialist Orchestration (`0.876238`, PASS Gate 2)
+- **`W11a-mbr-5models-with-qwen3vl32b`** (`20261217T115647Z_W11a-mbr-5models-with-qwen3vl32b`): **`0.875891`** (`P=0.885610 / R=0.867948`, `BLEU=32.3389`, `ROUGE-L=0.549669`, `Cov=1.0000`). **PASS Gate 2** vs `W4-mbr-4models` (`0.873162`): `Delta +0.002729`, 95% CI `[+0.001088, +0.004342]`, `p=0.0010`.
+- **`W11b-mbr-orchestrated-specialists`** (`20261217T115851Z_W11b-mbr-orchestrated-specialists`) — **New Promoted Champion**: **`0.876238`** (`P=0.885867 / R=0.868387`, `BLEU=32.4114`, `ROUGE-L=0.550483`, `Cov=1.0000`, **`+0.033227` over E1 `0.843011`**). **PASS Gate 2** vs `W4-mbr-4models`: `Delta +0.003076`, 95% CI `[+0.001374, +0.004707]`, `p=0.0000` (`+381/-296/=323`, Harm `13.00%`). Adding `W8b` Gated Self-OCR lifted F1 by `+0.000347` over `W11a`.
+- **`W11c-smoke-qwen3vl32b-ocr-wikirag-hires`** (`N=10`): **`0.887314`** (`BLEU=40.9171`, `ROUGE-L=0.622269`, `Cov=1.0000`) vs `0.871909` on the same 10 items (`+0.015405`).

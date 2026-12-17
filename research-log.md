@@ -96,3 +96,15 @@
 ## 2026-12-17 18:04Z — Policy Switch to `orchestration_multi_vlm` & W11 Orchestration Wave
 - **Pulled `20261217T102105Z_W8a-eval-qwen3vl32b-hires784k`**: **`0.868156`** (`P=0.874287`, `R=0.863818`, `BLEU=31.4717`, `ROUGE-L=0.534468`, `Cov=1.0000`). Vs `W5b` `401k` (`0.866839`): `+0.001318`, 95% CI `[-0.000394, +0.003137]`, `p=0.0665`.
 - **Policy Update**: Switched `research-state.yaml` to `orchestration_multi_vlm`; promoted `W4-mbr-4models` (`0.873162`) as active anchor to beat. Kept `W8a`, `W8b`, `W9a`, `W10` active in `molab/queue.json` and appended **W11 Orchestration Wave** (`W11a-mbr-5models-with-qwen3vl32b`, `W11b-mbr-orchestrated-specialists`, `W11c-smoke/eval-qwen3vl32b-ocr-wikirag-hires`, `W11d-mbr-grand-orchestration`).
+
+
+## 2026-12-17 11:38Z — Pulled `W8b-eval-qwen3vl32b-gated-ocr` (`0.866057`)
+- **Result**: `0.866057` (`BLEU=30.8728`, `ROUGE-L=0.528899`, `Cov=1.0000`); vs `W5b` (`0.866839`): `-0.000782` (`[-0.001929, +0.000413]`, `p=0.9055`). `W8b` recovered difficult Arabic protest/book text in `58` injected items and feeds into `W11b`/`W11d`.
+- **Next**: Waiting on `w1` (`W10-smoke/eval-qwen3vl32b-visual-wikirag` → `W11a`..`W11d`) and `w2` (`W9a` SimPO). Scheduling 20-min check.
+
+
+## 2026-12-17 12:22Z — W11a (`0.875891`) & W11b (`0.876238`) Both PASS Gate 2 vs `W4-mbr-4models` (`0.873162`)
+- **Pulled `W11a` (`0.875891`)**: PASS Gate 2 vs `W4-mbr-4models` (`+0.002729`, `95% CI [+0.001088, +0.004342]`, `p=0.0010`).
+- **Pulled `W11b` (`0.876238`)**: **PROMOTED** to `current_best_anchor` (`+0.003076` vs `0.873162`, `95% CI [+0.001374, +0.004707]`, `p=0.0000`; `BLEU=32.4114`, `ROUGE-L=0.550483`, `Cov=1.0000`).
+- **Pulled `W11c-smoke`** (`N=10`): `0.887314` (`BLEU=40.92`, `ROUGE-L=0.6223`).
+- **Next**: Waiting 25 min for `W11c-eval-qwen3vl32b-ocr-wikirag-hires` and `W11d-mbr-grand-orchestration` before planning the winning `devtest` orchestration submission.
