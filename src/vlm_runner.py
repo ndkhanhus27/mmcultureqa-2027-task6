@@ -1582,7 +1582,10 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
 
     # Phase 2: Score negatives against `train` gold with exact mmBERT Layer-17 F1
     scored_neg = score_predictions(pool_rows, neg_preds, out_dir=out_dir / "neg_scoring", lang="en", phase="train_neg")
-    f1_by_id = {str(r["id"]): float(r["f1"]) for r in scored_neg["per_sample"]}
+    f1_by_id = {
+        str(r["id"]): float(r.get("BERTScore-F1", r.get("f1", 0.0)))
+        for r in scored_neg["per_sample"]
+    }
     neg_by_id = {str(r["id"]): str(r["answer"]).strip() for r in neg_preds}
     max_neg_f1 = float(cfg.get("SIMPO_MAX_NEG_F1", 0.87))
 
