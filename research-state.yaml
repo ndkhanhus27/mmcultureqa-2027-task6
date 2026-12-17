@@ -27,30 +27,28 @@ scorer:
   num_layers: 17
 
 inference_constraint:
-  mode: "strict_single_model"
-  rule: "1 single open-weight model checkpoint at test time for low latency. Multi-model ensembles (e.g., W4-mbr-4models = 0.873162) are kept strictly as offline reference/teacher ceilings."
+  mode: "orchestration_multi_vlm"
+  rule: "100% open-weight, zero-leakage multi-VLM & specialist module orchestration (SigLIP Visual-to-Wiki RAG + Gated Arabic/French OCR + Hi-Res + SimPO + Multi-VLM mmBERT-MBR). Cap at Wave 11; Global Early Stop on 3 consecutive Gate-2 failures vs 0.873162."
 
-reference_teacher_ensemble:
+single_model_reference:
+  experiment_id: "W5_qwen3vl32b_hires401k_single_model"
+  source_run_greedy: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
+  source_run_hires784k: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
+  source_run_single_mbr: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
+  dev_bertscore_f1_greedy_401k: 0.866839
+  dev_bertscore_f1_greedy_784k: 0.868156
+  dev_bertscore_f1_single_mbr: 0.870343
+
+current_best_anchor:
   experiment_id: "W4_mbr_4models_cross_gen_ensemble"
+  status: "active_orchestration_anchor"
   source_run: "20261216T213353Z_W4-mbr-4models"
+  baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
   dev_bertscore_f1: 0.873162
   dev_bleu: 31.6304
   dev_rouge_l: 0.544461
-  role: "reference_teacher_only"
-
-current_best_anchor:
-  experiment_id: "W4_qwen3vl8b_rslora_single_model"
-  status: "active_single_model_anchor"
-  source_run_greedy: "20261216T210505Z_W4-eval-qwen3vl8b-rslora"
-  source_run_single_mbr: "20261216T213202Z_W4-mbr-qwen3vl8b-only"
-  baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  base_model: "Qwen/Qwen3-VL-8B-Instruct"
-  dev_bertscore_f1_greedy: 0.864283
-  dev_bertscore_f1_single_mbr: 0.868270
-  dev_bleu_greedy: 30.3468
-  dev_rouge_l_greedy: 0.523603
   dev_coverage: 1.0
-  notes: "FINALIZED (halt=true pushed at f9e158e). Best Single-Model Champion: Qwen3-VL-32B-Instruct BF16 rsLoRA @ 401k px (0.866839 greedy / 0.870343 single-MBR, +0.027332 over E1 0.843011). Gate-2 verified anchor: Qwen3-VL-8B (0.864283 greedy / 0.868270 single-MBR). EvalAI devtest submission packaged from W9-submit-devtest-qwen3vl32b-hires401k -> submissions/best_checkpoint/prediction.zip (1000/1000 format OK, 0 empty, sha256=0e9b9147...). Red-Team Audit: 4/4 PASS (60 manifests). ACL paper tables generated."
+  notes: "Active orchestration baseline to beat (Gate 2 Paired Bootstrap 95% CI ci_low > 0 on full 1,000 dev). Running W8a/W8b/W9a/W10 specialist waves on w1 & w2, followed by W11 Multi-VLM & Specialist Orchestration Wave (cap W11, Global Early Stop on 3 consecutive Gate-2 fails vs 0.873162)."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

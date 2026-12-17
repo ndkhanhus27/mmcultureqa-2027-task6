@@ -82,3 +82,10 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
   - Vs `Qwen3-VL-8B` single-MBR (`0.868270`, apples-to-apples): `Delta +0.002072`, `p=0.0430`, 95% CI `[-0.000280, +0.004521]` (narrowly FAIL Gate 2 → triggered Hard-Stop Rule 2: 3/3 consecutive apples-to-apples Gate-2 failures).
 - **Final EvalAI Submission**: `20261217T070855Z_W9-submit-devtest-qwen3vl32b-hires401k` (`Qwen3-VL-32B` rsLoRA @ `401k px`) packaged to `submissions/best_checkpoint/prediction.zip` (`1000/1000`, `0` empty, official `check_format.py`: `format OK`, SHA-256 `0e9b9147f60071d398bee874535f22edd3747f2877ab8bc61026bf9c287130e0`).
 - **Red-Team Audit**: **4/4 PASS** (`60` manifests audited, `0` issues). ACL LaTeX tables generated in `paper/tables/`.
+
+
+### Sprint 2 Wave 8a & Policy Switch (`orchestration_multi_vlm`)
+- **Run**: `20261217T102105Z_W8a-eval-qwen3vl32b-hires784k` (`Qwen3-VL-32B` @ `786k px` greedy, `N=1,000` dev, `Coverage=1.0000`)
+- **Result**: **`0.868156` BERTScore-F1** (`P=0.874287 / R=0.863818`, `BLEU=31.4717`, `ROUGE-L=0.534468`).
+- **Gate 2 vs `W5b-eval-qwen3vl32b-hires401k` (`0.866839`)**: `Delta +0.001318`, 95% CI `[-0.000394, +0.003137]`, `p=0.0665` (`+354/-322/=324`, Harm `13.40%`). Zero-retraining `786k px` pushes single-model greedy up to within `0.0001` of `8B` single-MBR (`0.868270`), though narrowly shy of Gate 2 significance against `401k px`.
+- **Policy Switch (`orchestration_multi_vlm`)**: Lifted `strict_single_model` to 100% open-weight, zero-leakage **Multi-Model & Specialist Orchestration**. Unlocked **`W4-mbr-4models` (`0.873162`)** as the active baseline anchor to beat under **Wave Cap = W11** and **Global Early Stop = 3 consecutive Gate-2 fails vs `0.873162`**.

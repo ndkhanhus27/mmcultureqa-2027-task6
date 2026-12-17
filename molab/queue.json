@@ -1870,6 +1870,178 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 2 W10 (Group 2 MENA Landmarks): Test zero-leakage SigLIP Visual-to-Wikipedia RAG with ReflectiVA gating (cosine>=0.85) against 0.866839 greedy baseline."
+    },
+    {
+      "id": "W11a-mbr-5models-with-qwen3vl32b",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W10-eval-qwen3vl32b-visual-wikirag"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W4-sample-qwen3vl8b-mbr",
+          "W3-sample-qwen32b-mbr",
+          "W2-sample-qwen7b-mbr",
+          "W1-sample-e1-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5,
+          2.5,
+          2.0,
+          1.2,
+          0.6
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W11a Multi-VLM Orchestration: Combine Qwen3-VL-32B (401k MBR + 786k greedy) with W4-mbr-4models (Qwen3-VL-8B, Qwen2.5-VL-32B, Qwen2.5-VL-7B, E1) via mmBERT Layer-17 MBR. Gate 2 vs 0.873162."
+    },
+    {
+      "id": "W11b-mbr-orchestrated-specialists",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11a-mbr-5models-with-qwen3vl32b"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W8b-eval-qwen3vl32b-gated-ocr",
+          "W10-eval-qwen3vl32b-visual-wikirag",
+          "W4-sample-qwen3vl8b-mbr",
+          "W3-sample-qwen32b-mbr",
+          "W2-sample-qwen7b-mbr",
+          "W1-sample-e1-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5,
+          1.5,
+          1.5,
+          2.5,
+          2.0,
+          1.2,
+          0.6
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W11b Specialist + Multi-VLM Orchestration: Add W8b Gated Self-OCR and W10 SigLIP Visual-to-Wiki RAG candidates into Multi-VLM mmBERT-MBR pool. Gate 2 vs 0.873162."
+    },
+    {
+      "id": "W11c-smoke-qwen3vl32b-ocr-wikirag-hires",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11b-mbr-orchestrated-specialists"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 10,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W11c Smoke Gate: Verify combined 786k Hi-Res + Gated Self-OCR + SigLIP Visual Wiki RAG on Qwen3-VL-32B (10 dev items, 0 OOM, Coverage=1.0)."
+    },
+    {
+      "id": "W11c-eval-qwen3vl32b-ocr-wikirag-hires",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11c-smoke-qwen3vl32b-ocr-wikirag-hires"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W11c Specialist Pipeline Orchestration: Run combined SigLIP Visual-to-Wiki RAG + Gated Arabic/French OCR + 786k Hi-Res Qwen3-VL-32B on full 1,000 dev."
+    },
+    {
+      "id": "W11d-mbr-grand-orchestration",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11c-eval-qwen3vl32b-ocr-wikirag-hires"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W11c-eval-qwen3vl32b-ocr-wikirag-hires",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W8b-eval-qwen3vl32b-gated-ocr",
+          "W10-eval-qwen3vl32b-visual-wikirag",
+          "W4-sample-qwen3vl8b-mbr",
+          "W3-sample-qwen32b-mbr",
+          "W2-sample-qwen7b-mbr",
+          "W1-sample-e1-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          2.0,
+          1.5,
+          1.2,
+          1.2,
+          2.5,
+          2.0,
+          1.2,
+          0.6
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W11d Grand Orchestration: Full Multi-VLM + Specialist mmBERT Layer-17 MBR combining 32B MBR, W11c OCR+RAG+HiRes, W8a/W8b/W10 specialists, Q3-8B, Q2.5-32B/7B, and E1. Gate 2 vs 0.873162."
     }
   ]
 }

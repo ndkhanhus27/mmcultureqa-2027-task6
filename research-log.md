@@ -91,3 +91,8 @@
 - **Final `submit_devtest`**: Executed `20261217T070855Z_W9-submit-devtest-qwen3vl32b-hires401k` (`1,000` items, `0` empty, `763.2s`), halted both Molab workers (`halt: true` pushed at `f9e158e`).
 - **Submission Verification**: `submissions/best_checkpoint/prediction.zip` (`format OK`, `1000/1000` exact ID match, SHA-256 `0e9b9147f60071d398bee874535f22edd3747f2877ab8bc61026bf9c287130e0`).
 - **Red-Team Audit & Paper Tables**: `tools/red_team_audit.py` -> **4/4 PASS** (`60` manifests); generated `paper/tables/main_results.tex` and `paper/tables/country_breakdown.tex`.
+
+
+## 2026-12-17 18:04Z — Policy Switch to `orchestration_multi_vlm` & W11 Orchestration Wave
+- **Pulled `20261217T102105Z_W8a-eval-qwen3vl32b-hires784k`**: **`0.868156`** (`P=0.874287`, `R=0.863818`, `BLEU=31.4717`, `ROUGE-L=0.534468`, `Cov=1.0000`). Vs `W5b` `401k` (`0.866839`): `+0.001318`, 95% CI `[-0.000394, +0.003137]`, `p=0.0665`.
+- **Policy Update**: Switched `research-state.yaml` to `orchestration_multi_vlm`; promoted `W4-mbr-4models` (`0.873162`) as active anchor to beat. Kept `W8a`, `W8b`, `W9a`, `W10` active in `molab/queue.json` and appended **W11 Orchestration Wave** (`W11a-mbr-5models-with-qwen3vl32b`, `W11b-mbr-orchestrated-specialists`, `W11c-smoke/eval-qwen3vl32b-ocr-wikirag-hires`, `W11d-mbr-grand-orchestration`).
