@@ -570,6 +570,20 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
             rag_path = ROOT / rag_path
         if rag_path.exists():
             retriever = GatedCulturalRetriever.from_jsonl(rag_path)
+    elif bool(cfg.get("RAG_FROM_TRAIN", False)):
+        train_rows_rag, _ = ensure_split_data("train", media_root)
+        passages = [
+            {
+                "id": str(tr["id"]),
+                "title": str(tr.get("question", "")).strip(),
+                "text": str(tr.get("answer", "")).strip(),
+                "country": str(tr.get("country", "") or ""),
+            }
+            for tr in train_rows_rag
+            if str(tr.get("answer") or "").strip()
+        ]
+        retriever = GatedCulturalRetriever(passages)
+        print(f"[rag] Built zero-leakage GatedCulturalRetriever over {len(passages)} train items (min_score={rag_min_score}).", flush=True)
     rag_triggered = 0
 
     eval_batch_size = max(1, int(cfg.get("EVAL_BATCH_SIZE", 16)))
@@ -1298,4 +1312,253 @@ def run_eval_mbr(cfg: dict[str, Any], out_dir: Path, runs_root: Path | None = No
         json.dumps({"status": "completed", "scored": scores_result is not None}, indent=2) + "\n",
         encoding="utf-8",
     )
+    return manifest
+
+
+def compute_simpo_loss(
+    chosen_avg_logp: Any,
+    rejected_avg_logp: Any,
+    beta: float = 2.0,
+    gamma: float = 0.5,
+    sft_weight: float = 0.2,
+) -> Any:
+    """Reference-free SimPO loss (Meng et al., 2024) + optional SFT NLL anchor."""
+    logits = beta * (chosen_avg_logp - rejected_avg_logp) - gamma
+    if isinstance(chosen_avg_logp, (int, float)) and isinstance(rejected_avg_logp, (int, float)):
+        # Numerically stable -log(sigmoid(x)) = log(1 + exp(-x))
+        simpo = math.log1p(math.exp(-logits)) if logits >= 0 else (-logits + math.log1p(math.exp(logits)))
+        return simpo + sft_weight * (-chosen_avg_logp) if sft_weight > 0.0 else simpo
+    import torch.nn.functional as F
+
+    simpo = -F.logsigmoid(logits)
+    if sft_weight > 0.0:
+        return simpo + sft_weight * (-chosen_avg_logp)
+    return simpo
+
+
+def _seq_avg_logp(model: Any, processor: Any, img: Any, prompt_spec: dict[str, Any], question: str, answer: str, device: Any):
+    """Compute differentiable length-normalized average log-probability of `answer` given `(img, question)`."""
+    import torch
+    import torch.nn.functional as F
+
+    user_text = format_user_prompt(prompt_spec, question)
+    messages = [
+        {"role": "system", "content": [{"type": "text", "text": prompt_spec["system"]}]},
+        {"role": "user", "content": [{"type": "image", "image": img}, {"type": "text", "text": user_text}]},
+        {"role": "assistant", "content": [{"type": "text", "text": answer.strip()}]},
+    ]
+    prompt_only = processor.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
+    full_text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=False)
+    full_inputs = processor(text=[full_text], images=[img], return_tensors="pt")
+    prompt_inputs = processor(text=[prompt_only], images=[img], return_tensors="pt")
+
+    prompt_len = int(prompt_inputs["input_ids"].shape[1])
+    input_ids = full_inputs["input_ids"].to(device)
+    batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
+    out = model(**batch)
+
+    # Shift logits & labels by 1 for causal LM next-token log-prob
+    shift_logits = out.logits[:, :-1, :].float()
+    shift_labels = input_ids[:, 1:]
+    mask = torch.zeros_like(shift_labels, dtype=torch.bool)
+    start_idx = max(0, prompt_len - 1)
+    mask[:, start_idx:] = True
+
+    log_probs = F.log_softmax(shift_logits, dim=-1)
+    token_logp = log_probs.gather(-1, shift_labels.unsqueeze(-1)).squeeze(-1)
+    masked_logp = token_logp[mask]
+    if masked_logp.numel() == 0:
+        return token_logp.mean()
+    return masked_logp.mean()
+
+
+def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Reference-free mmBERT-F1-aligned SimPO fine-tuning on `train` (zero dev leakage, zero test-time overhead)."""
+    import gc
+    import random
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    seed = int(cfg.get("SEED", 42))
+    random.seed(seed)
+    torch.manual_seed(seed)
+
+    media_root = Path(os.environ.get("MMCQA_MEDIA_ROOT", "/tmp/mmcqa_media"))
+    train_rows_all, data_root = ensure_split_data("train", media_root)
+    dev_rows_all, _ = ensure_split_data("dev", media_root)
+
+    run_mode = str(cfg.get("RUN_MODE", "smoke")).lower()
+    if run_mode == "smoke":
+        sample_n = int(cfg.get("SMOKE_TRAIN_N", 16))
+        dev_rows = dev_rows_all[: int(cfg.get("SMOKE_N", 5))]
+    else:
+        sample_n = int(cfg.get("SIMPO_TRAIN_N", 1200))
+        dev_rows = dev_rows_all[: int(cfg.get("DEV_LOSS_EVAL_N", 200))]
+
+    rng = random.Random(seed)
+    indices = list(range(len(train_rows_all)))
+    rng.shuffle(indices)
+    pool_rows = [train_rows_all[i] for i in indices[:sample_n]]
+
+    assets = load_hf_assets()
+    base_key = cfg.get("BASE_MODEL_KEY", "qwen3_vl_8b")
+    base_cfg = assets["base_models"].get(base_key, {})
+    model_repo = cfg.get("MODEL_NAME") or base_cfg["repo_id"]
+    model_rev = cfg.get("MODEL_REVISION") or base_cfg.get("revision")
+    precision_mode = cfg.get("PRECISION_MODE", "bf16")
+    dtype = torch.bfloat16 if precision_mode == "bf16" else torch.float16
+    max_pixels = int(cfg.get("MAX_PIXELS", 401408))
+    prompt_spec = resolve_prompt(cfg.get("PROMPT_KEY", "E1"))
+    parser_mode = str(cfg.get("PARSER_MODE") or prompt_spec.get("parser", "plain"))
+
+    try:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev, max_pixels=max_pixels)
+    except TypeError:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev)
+
+    model = AutoModelForImageTextToText.from_pretrained(
+        model_repo,
+        revision=model_rev,
+        torch_dtype=dtype,
+        attn_implementation=cfg.get("ATTN_IMPL", "sdpa"),
+        device_map="auto",
+    )
+
+    init_job = cfg.get("ADAPTER_FROM_JOB")
+    if not init_job:
+        raise ValueError("train_simpo requires ADAPTER_FROM_JOB pointing to an SFT adapter.")
+    subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
+    rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
+    init_adapter_dir = resolve_job_artifact(str(init_job), rel_cands)
+    model = PeftModel.from_pretrained(model, str(init_adapter_dir), is_trainable=True)
+
+    # Phase 1: Generate on-policy stochastic negatives on `train`
+    t0 = time.time()
+    model.eval()
+    eval_bs = max(1, int(cfg.get("EVAL_BATCH_SIZE", 24)))
+    neg_temp = float(cfg.get("SIMPO_NEG_TEMPERATURE", 0.8))
+    max_new = int(cfg.get("MAX_NEW_TOKENS", 128))
+    neg_preds: list[dict[str, Any]] = []
+    for b_start in range(0, len(pool_rows), eval_bs):
+        batch_rows = pool_rows[b_start : b_start + eval_bs]
+        img_paths = [data_root / str(r["image"]) for r in batch_rows]
+        user_texts = [format_user_prompt(prompt_spec, str(r["question"])) for r in batch_rows]
+        outs = _generate_batch(
+            model,
+            processor,
+            img_paths,
+            prompt_spec["system"],
+            user_texts,
+            max_new_tokens=max_new,
+            do_sample=True,
+            temperature=neg_temp,
+            top_p=0.95,
+            image_variant="orig",
+        )
+        for row, (raw_txt, hit_lim, _) in zip(batch_rows, outs):
+            parsed = parse_response(raw_txt, parser_mode=parser_mode, hit_token_limit=hit_lim)
+            neg_preds.append({"id": str(row["id"]), "answer": parsed.answer})
+    print(f"[train_simpo] Generated {len(neg_preds)} on-policy negatives in {time.time() - t0:.1f}s", flush=True)
+
+    # Phase 2: Score negatives against `train` gold with exact mmBERT Layer-17 F1
+    scored_neg = score_predictions(pool_rows, neg_preds, out_dir=out_dir / "neg_scoring", lang="en", phase="train_neg")
+    f1_by_id = {str(r["id"]): float(r["f1"]) for r in scored_neg["per_sample"]}
+    neg_by_id = {str(r["id"]): str(r["answer"]).strip() for r in neg_preds}
+    max_neg_f1 = float(cfg.get("SIMPO_MAX_NEG_F1", 0.87))
+
+    pairs: list[dict[str, Any]] = []
+    for row in pool_rows:
+        rid = str(row["id"])
+        gold_ans = str(row["answer"]).strip()
+        neg_ans = neg_by_id.get(rid, "").strip()
+        f1 = f1_by_id.get(rid, 1.0)
+        if neg_ans and neg_ans != gold_ans and (f1 < max_neg_f1 or run_mode == "smoke"):
+            pairs.append(
+                {
+                    "id": rid,
+                    "image": str(row["image"]),
+                    "question": str(row["question"]),
+                    "chosen": gold_ans,
+                    "rejected": neg_ans,
+                    "neg_f1": round(f1, 6),
+                }
+            )
+    print(
+        f"[train_simpo] Selected {len(pairs)}/{len(pool_rows)} hard-negative pairs (neg_f1 < {max_neg_f1}).",
+        flush=True,
+    )
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    # Phase 3: Reference-free SimPO optimization
+    model.enable_input_require_grads()
+    if bool(cfg.get("GRAD_CHECKPOINTING", True)):
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable()
+
+    beta = float(cfg.get("SIMPO_BETA", 2.0))
+    gamma = float(cfg.get("SIMPO_GAMMA", 0.5))
+    sft_weight = float(cfg.get("SIMPO_SFT_WEIGHT", 0.2))
+    base_lr = float(cfg.get("LEARNING_RATE", 1.5e-5))
+    grad_accum = max(1, int(cfg.get("GRAD_ACCUM", 8)))
+    total_steps = max(1, math.ceil(max(1, len(pairs)) / grad_accum))
+    warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.1))))
+
+    optimizer = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad], lr=base_lr, weight_decay=0.01
+    )
+    device = next(model.parameters()).device
+    model.train()
+    optimizer.zero_grad()
+
+    losses: list[float] = []
+    step = 0
+    for idx, pair in enumerate(pairs, 1):
+        img = _load_image_variant(data_root / pair["image"])
+        lp_w = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["chosen"], device)
+        lp_l = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["rejected"], device)
+        loss_raw = compute_simpo_loss(lp_w, lp_l, beta=beta, gamma=gamma, sft_weight=sft_weight)
+        loss = loss_raw / grad_accum
+        if not torch.isfinite(loss):
+            raise RuntimeError(f"Non-finite SimPO loss at pair {idx}")
+        loss.backward()
+        losses.append(float(loss_raw.item()))
+
+        if idx % grad_accum == 0 or idx == len(pairs):
+            cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
+            for pg in optimizer.param_groups:
+                pg["lr"] = cur_lr
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+            optimizer.zero_grad()
+            step += 1
+            if step % 10 == 0 or idx == len(pairs):
+                avg_l = sum(losses[-grad_accum:]) / max(1, len(losses[-grad_accum:]))
+                print(f"[train_simpo] step={step}/{total_steps} lr={cur_lr:.2e} loss={avg_l:.4f}", flush=True)
+
+    best_adapter_dir = out_dir / "best_adapter"
+    model.save_pretrained(str(best_adapter_dir))
+    processor.save_pretrained(str(best_adapter_dir))
+    dev_loss = _eval_dev_loss(model, processor, dev_rows, data_root, prompt_spec, device) if dev_rows else None
+
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": "train_simpo",
+        "model_repo": model_repo,
+        "init_adapter_from_job": init_job,
+        "init_adapter_dir": str(init_adapter_dir),
+        "pool_size": len(pool_rows),
+        "hard_neg_pairs": len(pairs),
+        "optimizer_steps": step,
+        "mean_simpo_loss": round(sum(losses) / max(1, len(losses)), 6) if losses else None,
+        "final_dev_loss": round(dev_loss, 6) if dev_loss is not None else None,
+        "elapsed_s": round(time.time() - t0, 2),
+        "best_adapter_dir": str(best_adapter_dir),
+        "config": cfg,
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest

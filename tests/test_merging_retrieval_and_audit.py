@@ -144,3 +144,13 @@ def test_red_team_audit_passes_gates_1_2_4_on_clean_repo(tmp_path: Path) -> None
     md_out = tmp_path / "RED_TEAM_AUDIT_REPORT.md"
     write_audit_markdown(audit, md_out)
     assert "PASS 4/4 Gates" in md_out.read_text(encoding="utf-8")
+
+
+def test_simpo_loss_prefers_chosen_over_rejected() -> None:
+    import math
+    from src.vlm_runner import compute_simpo_loss
+
+    good = compute_simpo_loss(-0.4, -1.5, beta=2.0, gamma=0.5, sft_weight=0.2)
+    bad = compute_simpo_loss(-1.5, -0.4, beta=2.0, gamma=0.5, sft_weight=0.2)
+    assert math.isfinite(good) and math.isfinite(bad)
+    assert good < bad

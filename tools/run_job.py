@@ -14,7 +14,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.sync_io import make_review_zip, sync_all
-from src.vlm_runner import run_eval_mbr, run_eval_or_submit, run_hardware_probe, run_merge_adapters, run_train_lora
+from src.vlm_runner import (
+    run_eval_mbr,
+    run_eval_or_submit,
+    run_hardware_probe,
+    run_merge_adapters,
+    run_train_lora,
+    run_train_simpo,
+)
 
 DEFAULT_QUEUE = ROOT / "molab" / "queue.json"
 DEFAULT_RUNS = ROOT / "runs"
@@ -70,6 +77,13 @@ def execute_job(
         )
     elif mode == "train_lora":
         manifest = run_train_lora(cfg, out_dir)
+        manifest["job_id"] = job_id
+        manifest["why"] = job.get("why", "")
+        (out_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    elif mode == "train_simpo":
+        manifest = run_train_simpo(cfg, out_dir)
         manifest["job_id"] = job_id
         manifest["why"] = job.get("why", "")
         (out_dir / "run_manifest.json").write_text(

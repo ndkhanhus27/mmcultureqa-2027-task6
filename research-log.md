@@ -63,3 +63,11 @@
 - **`W4-mbr-qwen3vl8b-qwen7b-e1`**: `0.871601` (`BLEU=31.36`, `ROUGE-L=0.5385`).
 - **`W4-mbr-4models` PROMOTED (`PASS Gate 2`)**: **`BERTScore-F1 = 0.873162`** (`P=0.8820`, `R=0.8660`, `BLEU=31.6304`, `ROUGE-L=0.544461`, `Cov=1.0`), beating `W3-mbr-32b-7b-e1` (`0.866690`) by **`+0.006472`** (95% CI `[+0.004758, +0.008279]`, `p=0.0000`, `+437 / -243 / =320`). Severe `<0.75` errors dropped **83%** (`36 → 6`, floor `0.7325`); `>=0.90` near-exact answers more than doubled (`141 → 305`).
 - **In-Flight Training**: `W5-train-qwen3vl32b-rslora` (`w1`) hit **`dev_loss = 0.7235` at just step 156 (25%)** (beating Qwen3-VL-8B's final step-625 loss `0.7239`!). `W4b-train-qwen3vl8b-2ep-seed1337` (`w2`) completed epoch 1 (`dev_loss = 0.7350`).
+
+### Update (`04:30Z`) — Single-Model Constraint Pivot, `Qwen3-VL-32B` (`0.864239` @ `262k px`), Gated RAG & `mmBERT-SimPO`
+- **Strict Single-Model Inference Enforced**: Disabled all future multi-model MBR & InternVL3 jobs; kept `W4-mbr-4models` (`0.873162`) / `W4b-mbr-5models` (`0.873315`) as offline reference/teacher ceilings only.
+- **`W5-eval-qwen3vl32b-rslora` (`w1`, `262k px`, greedy)**: `BERTScore-F1 = 0.864239` (`P=0.8711`, `R=0.8590`, `BLEU=30.29`, `ROUGE-L=0.5240`, `>=0.90: 252`), tying `Qwen3-VL-8B` @ `401k px` (`0.864283`, `p=0.513`). Worst-20 forensics revealed fine Arabic OCR errors (`#01` book cover, `#15` aircraft livery) caused by lower `262k px` resolution → `W5b-eval-qwen3vl32b-hires401k` queued on `w1` right after `W5-mbr-qwen3vl32b-only`.
+- **Implemented & Queued on `w2`**:
+  1. Zero-overhead **`Iso-C` & `TIES`** adapter merging (`W6-merge/eval-qwen3vl8b-isoc-v1`, `ties-v1`, `3seed-isoc`).
+  2. Zero-leakage **Gated Cultural RAG** (`RAG_FROM_TRAIN=true`, `min_word_bm25=12.0`, `W6b-eval-qwen3vl8b-gated-rag`).
+  3. Zero-overhead **`mmBERT`-aligned `SimPO`** (`MODE: "train_simpo"`, `W7-smoke/train/eval-qwen3vl8b-simpo`, 1,200 `train`-only on-policy hard negatives scored by exact `mmBERT` Layer-17 F1).
