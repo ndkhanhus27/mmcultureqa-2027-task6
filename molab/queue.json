@@ -1660,9 +1660,11 @@
     {
       "id": "W9a-smoke-qwen3vl32b-simpo",
       "wave": "W9",
-      "worker": "w2",
+      "worker": "w1",
       "enabled": true,
-      "after": [],
+      "after": [
+        "W10-eval-mdpo-hires"
+      ],
       "allow_low": true,
       "set": {
         "MODE": "train_simpo",
@@ -1686,7 +1688,7 @@
     {
       "id": "W9a-train-qwen3vl32b-simpo",
       "wave": "W9",
-      "worker": "w2",
+      "worker": "w1",
       "enabled": true,
       "after": [
         "W9a-smoke-qwen3vl32b-simpo"
@@ -1717,7 +1719,7 @@
     {
       "id": "W9a-smoke-eval-qwen3vl32b-simpo",
       "wave": "W9",
-      "worker": "w2",
+      "worker": "w1",
       "enabled": true,
       "after": [
         "W9a-train-qwen3vl32b-simpo"
@@ -1743,7 +1745,7 @@
     {
       "id": "W9a-eval-qwen3vl32b-simpo",
       "wave": "W9",
-      "worker": "w2",
+      "worker": "w1",
       "enabled": true,
       "after": [
         "W9a-smoke-eval-qwen3vl32b-simpo"
