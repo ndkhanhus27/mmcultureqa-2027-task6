@@ -551,6 +551,22 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                 obj = json.loads(line)
                 done_by_id[str(obj["id"])] = obj
 
+    # Optional W10 Visual-to-Wikipedia MENA Landmark RAG (precomputed BEFORE loading main VLM -> 0 extra VRAM)
+    visual_rag_contexts: dict[str, str] = {}
+    visual_rag_summary: dict[str, Any] | None = None
+    if bool(cfg.get("VISUAL_WIKI_RAG", False)):
+        from src.visual_rag import precompute_visual_rag_contexts
+
+        visual_rag_contexts, visual_rag_summary = precompute_visual_rag_contexts(
+            rows=rows,
+            data_root=data_root,
+            cache_dir=media_root / "wiki_siglip_cache",
+            model_id=str(cfg.get("VISUAL_RAG_MODEL", "google/siglip-so400m-patch14-384")),
+            min_cosine=float(cfg.get("VISUAL_RAG_MIN_COSINE", 0.85)),
+            min_margin=float(cfg.get("VISUAL_RAG_MIN_MARGIN", 0.02)),
+            require_landmark_question=bool(cfg.get("VISUAL_RAG_REQUIRE_LANDMARK_Q", True)),
+        )
+
     model, processor, provenance = load_vlm_and_processor(cfg)
 
     t0 = time.time()
@@ -589,10 +605,55 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     eval_batch_size = max(1, int(cfg.get("EVAL_BATCH_SIZE", 16)))
     pending_rows = [r for r in rows if str(r["id"]) not in done_by_id]
 
+    use_gated_ocr = bool(cfg.get("GATED_SELF_OCR", False))
+    ocr_max_pixels = int(cfg.get("OCR_MAX_PIXELS", 786432))
+    ocr_max_new = int(cfg.get("OCR_MAX_NEW_TOKENS", 96))
+    ocr_triggered_count = 0
+    ocr_injected_count = 0
+    ocr_samples_log: list[dict[str, Any]] = []
+    if use_gated_ocr:
+        from src.visual_rag import OCR_EXTRACTION_PROMPT, clean_ocr_text, should_trigger_ocr
+
     with ckpt_path.open("a", encoding="utf-8") as ckpt_fh:
         for b_start in range(0, len(pending_rows), eval_batch_size):
             chunk = pending_rows[b_start : b_start + eval_batch_size]
             t_batch = time.time()
+
+            # Optional W8b Gated High-Res Arabic/French Self-OCR pass (same single VLM checkpoint)
+            ocr_by_rid: dict[str, str] = {}
+            if use_gated_ocr:
+                ocr_indices: list[int] = []
+                ocr_inputs: list[tuple[Path, str, str]] = []
+                for c_i, row in enumerate(chunk):
+                    if should_trigger_ocr(str(row["question"])):
+                        ocr_triggered_count += 1
+                        ocr_indices.append(c_i)
+                        ocr_inputs.append((data_root / str(row["image"]), OCR_EXTRACTION_PROMPT, "orig"))
+                if ocr_inputs:
+                    img_proc = getattr(processor, "image_processor", None)
+                    orig_mp = getattr(img_proc, "max_pixels", None) if img_proc is not None else None
+                    try:
+                        if img_proc is not None and orig_mp is not None and ocr_max_pixels > orig_mp:
+                            img_proc.max_pixels = ocr_max_pixels
+                        ocr_outs = _generate_batch(
+                            model,
+                            processor,
+                            ocr_inputs,
+                            "You are a precise multilingual OCR assistant.",
+                            max_new_tokens=ocr_max_new,
+                            do_sample=False,
+                        )
+                    finally:
+                        if img_proc is not None and orig_mp is not None:
+                            img_proc.max_pixels = orig_mp
+                    for c_i, (raw_ocr, _, _) in zip(ocr_indices, ocr_outs):
+                        cleaned_ocr = clean_ocr_text(raw_ocr)
+                        if cleaned_ocr:
+                            rid_ocr = str(chunk[c_i]["id"])
+                            ocr_by_rid[rid_ocr] = cleaned_ocr
+                            ocr_injected_count += 1
+                            if len(ocr_samples_log) < 20:
+                                ocr_samples_log.append({"id": rid_ocr, "ocr": cleaned_ocr})
 
             greedy_inputs: list[tuple[Path, str, str]] = []
             chunk_meta: list[dict[str, Any]] = []
@@ -614,7 +675,14 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                 if rag_hits:
                     rag_triggered += 1
                 rag_prefix = format_gated_context(rag_hits)
-                user_text = (rag_prefix + base_user_text) if (rag_hits and not is_sampling) else base_user_text
+                prefix_parts: list[str] = []
+                if rag_hits and not is_sampling:
+                    prefix_parts.append(rag_prefix.rstrip("\n"))
+                if rid in visual_rag_contexts:
+                    prefix_parts.append(visual_rag_contexts[rid])
+                if rid in ocr_by_rid:
+                    prefix_parts.append(f"[Visible text in image: {ocr_by_rid[rid]}]")
+                user_text = ("\n".join(prefix_parts) + "\n" + base_user_text) if prefix_parts else base_user_text
                 greedy_inputs.append((img_path, user_text, "orig"))
                 chunk_meta.append(
                     {
@@ -778,6 +846,15 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         "provenance": provenance,
         "parsing_summary": parse_summary,
         "metrics": scores_result["scores"]["metrics"] if scores_result else None,
+        "visual_rag_summary": visual_rag_summary,
+        "gated_ocr_summary": {
+            "enabled": use_gated_ocr,
+            "triggered_count": ocr_triggered_count,
+            "injected_count": ocr_injected_count,
+            "sample_extractions": ocr_samples_log,
+        }
+        if use_gated_ocr
+        else None,
     }
     (out_dir / "run_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"

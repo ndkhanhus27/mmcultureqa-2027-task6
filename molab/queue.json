@@ -1760,6 +1760,116 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 2 W9a Full Dev Eval: Test if mmBERT-aligned SimPO on Qwen3-VL-32B beats 0.866839 greedy baseline (Gate 2 Paired Bootstrap) with 0% inference latency overhead."
+    },
+    {
+      "id": "W8b-smoke-qwen3vl32b-gated-ocr",
+      "wave": "W8",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W8a-eval-qwen3vl32b-hires784k"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 10,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W8b Smoke Gate (w1): Verify Gated High-Res Arabic/French Self-OCR pass on Qwen3-VL-32B (0 nonfinite, Coverage=1.0, VRAM safe)."
+    },
+    {
+      "id": "W8b-eval-qwen3vl32b-gated-ocr",
+      "wave": "W8",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W8b-smoke-qwen3vl32b-gated-ocr"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W8b (Group 1 OCR): Test Gated High-Res Arabic/French Self-OCR on Qwen3-VL-32B against 0.866839 greedy baseline (Gate 2 Paired Bootstrap)."
+    },
+    {
+      "id": "W10-smoke-qwen3vl32b-visual-wikirag",
+      "wave": "W10",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W8b-eval-qwen3vl32b-gated-ocr"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 20,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W10 Smoke Gate (w1): Verify public Wikipedia SigLIP MENA landmark index build + ReflectiVA gating (cosine>=0.85, margin>=0.02) on 20 dev items."
+    },
+    {
+      "id": "W10-eval-qwen3vl32b-visual-wikirag",
+      "wave": "W10",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W10-smoke-qwen3vl32b-visual-wikirag"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 2 W10 (Group 2 MENA Landmarks): Test zero-leakage SigLIP Visual-to-Wikipedia RAG with ReflectiVA gating (cosine>=0.85) against 0.866839 greedy baseline."
     }
   ]
 }
