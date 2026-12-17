@@ -148,11 +148,17 @@ def test_worker_routes_jobs_by_worker_id(tmp_path: Path) -> None:
         dry_run=True,
         worker_id="w3",
     )
-    assert "W1-full-e1-anchor" in res_w1["executed"]
-    assert "W3-smoke-qwen32b-train" in res_w1["executed"]
-    assert "W2-train-qwen7b-rslora" not in res_w1["executed"]
-    assert "W2-train-qwen7b-rslora" in res_w2["executed"]
-    assert "W1-full-e1-anchor" not in res_w2["executed"]
+    enabled_w1 = {
+        j["id"] for j in q["jobs"] if j.get("enabled", False) and j.get("worker", "w1") == "w1"
+    }
+    enabled_w2 = {
+        j["id"] for j in q["jobs"] if j.get("enabled", False) and j.get("worker", "w1") == "w2"
+    }
+    assert enabled_w1, "Expected at least one enabled w1 job in queue.json"
+    assert enabled_w2, "Expected at least one enabled w2 job in queue.json"
+    assert set(res_w1["executed"]) == enabled_w1
+    assert set(res_w2["executed"]) == enabled_w2
+    assert set(res_w1["executed"]).isdisjoint(set(res_w2["executed"]))
     assert res_w3["executed"] == []
 
 
