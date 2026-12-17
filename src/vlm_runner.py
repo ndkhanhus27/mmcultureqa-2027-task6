@@ -1475,19 +1475,16 @@ def _seq_avg_logp(model: Any, processor: Any, img: Any, prompt_spec: dict[str, A
     batch = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in full_inputs.items()}
     out = model(**batch)
 
-    # Shift logits & labels by 1 for causal LM next-token log-prob
-    shift_logits = out.logits[:, :-1, :].float()
-    shift_labels = input_ids[:, 1:]
-    mask = torch.zeros_like(shift_labels, dtype=torch.bool)
+    # Shift logits & labels by 1 for causal LM next-token log-prob (slice answer tokens before FP32 cast)
     start_idx = max(0, prompt_len - 1)
-    mask[:, start_idx:] = True
+    if start_idx >= max(0, input_ids.shape[1] - 1):
+        start_idx = 0
+    ans_logits = out.logits[:, start_idx:-1, :].float()
+    ans_labels = input_ids[:, start_idx + 1 :]
 
-    log_probs = F.log_softmax(shift_logits, dim=-1)
-    token_logp = log_probs.gather(-1, shift_labels.unsqueeze(-1)).squeeze(-1)
-    masked_logp = token_logp[mask]
-    if masked_logp.numel() == 0:
-        return token_logp.mean()
-    return masked_logp.mean()
+    log_probs = F.log_softmax(ans_logits, dim=-1)
+    token_logp = log_probs.gather(-1, ans_labels.unsqueeze(-1)).squeeze(-1)
+    return token_logp.mean()
 
 
 def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
@@ -1561,19 +1558,19 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     neg_preds: list[dict[str, Any]] = []
     for b_start in range(0, len(pool_rows), eval_bs):
         batch_rows = pool_rows[b_start : b_start + eval_bs]
-        img_paths = [data_root / str(r["image"]) for r in batch_rows]
-        user_texts = [format_user_prompt(prompt_spec, str(r["question"])) for r in batch_rows]
+        batch_items = [
+            (data_root / str(r["image"]), format_user_prompt(prompt_spec, str(r["question"])), "orig")
+            for r in batch_rows
+        ]
         outs = _generate_batch(
             model,
             processor,
-            img_paths,
+            batch_items,
             prompt_spec["system"],
-            user_texts,
             max_new_tokens=max_new,
             do_sample=True,
             temperature=neg_temp,
             top_p=0.95,
-            image_variant="orig",
         )
         for row, (raw_txt, hit_lim, _) in zip(batch_rows, outs):
             parsed = parse_response(raw_txt, parser_mode=parser_mode, hit_token_limit=hit_lim)

@@ -174,3 +174,24 @@ def test_mdpo_visual_preference_loss_and_image_corruption() -> None:
     vis_bad = compute_mdpo_total_loss(-0.4, -1.5, corrupt_chosen_avg_logp=-0.2, mdpo_visual_weight=0.5)
     assert math.isfinite(vis_good) and math.isfinite(vis_bad)
     assert vis_good < vis_bad
+
+
+def test_generate_batch_signature_matches_simpo_call():
+    import inspect
+    from src import vlm_runner
+
+    sig = inspect.signature(vlm_runner._generate_batch)
+    params = list(sig.parameters.keys())
+    assert params == [
+        "model",
+        "processor",
+        "items",
+        "system_prompt",
+        "max_new_tokens",
+        "do_sample",
+        "temperature",
+        "top_p",
+    ]
+    src_text = inspect.getsource(vlm_runner.run_train_simpo)
+    assert "image_variant=" not in src_text
+    assert 'r.get("BERTScore-F1"' in src_text
