@@ -54,7 +54,7 @@ current_best_anchor:
   dev_bleu: 31.4717
   dev_rouge_l: 0.534468
   dev_coverage: 1.0
-  notes: "Locked 1-Model, 1-Unified-Pass Greedy Baseline @ 786k px (0% inference overhead). Parallel training-time alignment: W9a (mmBERT-SimPO on w2) & W10-mdpo-hires (mDPO visual preference @ 589k px on w1). Conditional W12 merge ONLY if both PASS Gate 2 vs 0.868156."
+  notes: "Finalized 1-Model, 1-Unified-Pass Greedy Champion @ 786k px (0% inference overhead). Both W9a-v3 SimPO (0.865473) and W10-v3 mDPO (0.866078) failed Gate 2 vs 0.868156 -> skipped W12 merge and triggered Global Early Stop; packaging W8a (W5-train-qwen3vl32b-rslora @ 786k px) for final submit_devtest."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

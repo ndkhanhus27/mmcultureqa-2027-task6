@@ -114,3 +114,15 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
   - **`0.873811` BERTScore-F1** (`P=0.882801 / R=0.866566`, **`BLEU=32.1805`**, **`ROUGE-L=0.545347`**, `Cov=1.0000`).
   - **Gate 2 vs 1-VLM MBR Anchor `W5-mbr-qwen3vl32b-only` (`0.870343`)**: **PASS Gate 2** (`Delta +0.003469`, 95% CI **`[+0.002252, +0.004778]`**, **`p=0.0000`**, `+318/-201/=481`, Harm `6.20%`).
   - **Gate 2 vs `W11e` (`0.870119`)**: **PASS Gate 2** (`Delta +0.003692`, 95% CI **`[+0.002486, +0.004911]`**, `p=0.0000`).
+
+
+### Final Architecture Lock (`W9a-v3` SimPO & `W10-v3` mDPO vs `W8a` 1-Pass Greedy Baseline `0.868156`)
+- **Direction 1 — `W9a-v3-eval-qwen3vl32b-simpo`** (`20261217T175659Z_W9a-v3-eval-qwen3vl32b-simpo`, `594/1,200` `train`-only hard negatives, `75` steps, evaluated 1-pass greedy @ `786k px`, `N=1,000`, `Coverage=1.0000`):
+  - **Result**: **`0.865473` BERTScore-F1** (`P=0.865254 / R=0.867301`, `BLEU=31.2088`, `ROUGE-L=0.526453`, `mean_pred_words=25.30` vs `gold=25.17`).
+  - **Gate 2 vs `W8a` (`0.868156`)**: **FAIL Gate 2** (`Delta -0.002683`, 95% CI `[-0.004559, -0.000786]`, `p=0.9980`, `BERTScore-P: -0.009033`, `BERTScore-R: +0.003483`, `+356/-443/=201`, Harm `20.60%`).
+  - **Diagnosis**: Text-only preference matching closed the length/Recall gap (`+0.0035` R), but lacking visual contrast induced detail hallucinations and dropped Precision by `-0.0090`.
+- **Direction 2 — `W10-v3-eval-mdpo-hires`** (`20261217T181739Z_W10-v3-eval-mdpo-hires`, `mDPO` `MDPO_VISUAL_WEIGHT=0.5` @ `589k px`, `589/1,200` pairs, `74` steps, evaluated 1-pass greedy @ `786k px`, `N=1,000`, `Coverage=1.0000`):
+  - **Result**: **`0.866078` BERTScore-F1** (`P=0.869787 / R=0.863939`, `BLEU=30.8273`, `ROUGE-L=0.527997`, `mean_pred_words=24.23` vs `gold=25.17`).
+  - **Gate 2 vs `W8a` (`0.868156`)**: **FAIL Gate 2** (`Delta -0.002079`, 95% CI `[-0.004104, +0.000015]`, `p=0.9735`, `BERTScore-P: -0.004499`, `BERTScore-R: +0.000121`, `+381/-409/=210`, Harm `19.10%`).
+  - **Ablation (`mDPO` vs `SimPO`)**: `W10-v3` beat `W9a-v3` (`+0.000605`, 95% CI `[-0.001438, +0.002753]`, `p=0.2830`, `+414/-363/=223`, Harm `17.20%`) and recovered `+0.004534` Precision over text-only SimPO, validating conditional visual grounding against blind language preference. However, both preference-tuned adapters trail the clean BF16 `rsLoRA + NEFTune` SFT checkpoint (`W8a` `0.868156`).
+- **Decision (`Global Early Stop` & Skip `W12`)**: Since both `W9a-v3` and `W10-v3` failed Gate 2 vs `0.868156`, conditional `W12` weight merging is **skipped**, and **`W8a` (`Qwen3-VL-32B-Instruct` `W5` rsLoRA @ `786k px`, pure 1-pass greedy, `0.868156`)** is locked as our final 1-model 1-pass champion for final `devtest` submission.
