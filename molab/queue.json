@@ -1824,7 +1824,7 @@
       "id": "W10-smoke-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "set": {
         "MODE": "eval_greedy",
@@ -1854,7 +1854,7 @@
       "id": "W10-eval-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-smoke-qwen3vl32b-visual-wikirag"
       ],
@@ -2222,6 +2222,67 @@
         "RUN_SCORER": false
       },
       "why": "W11f Final Dev-Test Step 4/4: Run 2-VLM (Qwen3-VL-32B + Qwen3-VL-8B) + Gated OCR mmBERT Layer-17 MBR on 1,000 devtest items (dev=0.873811, PASS Gate 2 p=0.0000)."
+    },
+    {
+      "id": "W10b-smoke-qwen3vl32b-visual-wikirag",
+      "wave": "W10",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 20,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "1-Model W10b Smoke Gate (w1, fresh ID to bypass any stale failed state): Verify batched MediaWiki SigLIP Visual-Wiki RAG + ReflectiVA gating on top of W11c (786k px + Gated Self-OCR)."
+    },
+    {
+      "id": "W10b-eval-qwen3vl32b-visual-wikirag",
+      "wave": "W10",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W10b-smoke-qwen3vl32b-visual-wikirag"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
+        "VISUAL_WIKI_RAG": true,
+        "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
+        "VISUAL_RAG_MIN_COSINE": 0.85,
+        "VISUAL_RAG_MIN_MARGIN": 0.02,
+        "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "1-Model W10b Full Dev (w1): Matched-control ablation adding SigLIP Visual-to-Wikipedia MENA Landmark RAG + ReflectiVA gating onto W11c (0.868662). Gate 2 vs 0.868662."
     }
   ]
 }
