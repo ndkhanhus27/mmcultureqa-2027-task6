@@ -1,5 +1,5 @@
 {
-  "halt": false,
+  "halt": true,
   "max_session_hours": 11.2,
   "poll_interval_seconds": 30,
   "halt_if_f1_below": 0.45,
@@ -1594,7 +1594,7 @@
       "id": "W9-submit-devtest-qwen3vl32b-hires401k",
       "wave": "W9",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
