@@ -27,31 +27,32 @@ scorer:
   num_layers: 17
 
 current_best_anchor:
-  experiment_id: "W3_mbr_32b_7b_e1_ensemble"
+  experiment_id: "W4_mbr_4models_cross_gen_ensemble"
   status: "promoted_gate2_pass"
-  source_run: "20261216T210930Z_W3-mbr-32b-7b-e1"
+  source_run: "20261216T213353Z_W4-mbr-4models"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  previous_best_run: "20261216T182944Z_W2-mbr-qwen7b-only"
+  previous_best_run: "20261216T210930Z_W3-mbr-32b-7b-e1"
   ensemble_models:
+    - "Qwen/Qwen3-VL-8B-Instruct rsLoRA+NEFT (weight 2.5, K=7)"
     - "Qwen/Qwen2.5-VL-32B-Instruct rsLoRA+NEFT (weight 2.0, K=7)"
     - "Qwen/Qwen2.5-VL-7B-Instruct rsLoRA+NEFT (weight 1.5, K=7)"
-    - "Qwen/Qwen2.5-VL-3B-Instruct E1 LoRA (weight 1.0, K=7)"
-  dev_bertscore_f1: 0.866690
-  dev_bertscore_p: 0.875248
-  dev_bertscore_r: 0.859794
-  dev_bleu: 29.3449
-  dev_rouge_l: 0.527093
+    - "Qwen/Qwen2.5-VL-3B-Instruct E1 LoRA (weight 0.8, K=7)"
+  dev_bertscore_f1: 0.873162
+  dev_bertscore_p: 0.882038
+  dev_bertscore_r: 0.865954
+  dev_bleu: 31.6304
+  dev_rouge_l: 0.544461
   dev_coverage: 1.0
-  gate2_vs_prev_best_7b_mbr:
-    delta_f1: 0.007997
-    ci_95_low: 0.006068
-    ci_95_high: 0.009926
+  gate2_vs_prev_best_3scale_mbr:
+    delta_f1: 0.006472
+    ci_95_low: 0.004758
+    ci_95_high: 0.008279
     p_value: 0.0
-    wins: 483
-    losses: 311
-    ties: 206
-    harm_rate: 0.13
-  notes: "PROMOTED (PASS Gate 2): 3-scale mmBERT-MBR (32B+7B+3B) = 0.866690 (+0.007997 vs 7B MBR, +0.023679 vs E1 greedy; <0.75 errors cut 36->10, >=0.90 jumped 141->259). Qwen3-VL-8B greedy already hit 0.864283 (BLEU 30.35) and is sampling now for 4-model MBR; Qwen3-VL-32B is training on w1."
+    wins: 437
+    losses: 243
+    ties: 320
+    harm_rate: 0.109
+  notes: "PROMOTED (PASS Gate 2): 4-model cross-generation mmBERT-MBR = 0.873162 (+0.006472 vs 3-scale MBR, +0.030151 vs E1 greedy; BLEU 31.63, ROUGE-L 0.5445; <0.75 errors cut 36->6, >=0.90 jumped 141->305, floor F1=0.7325). Qwen3-VL-32B (step 156 dev_loss=0.7235) and Qwen3-VL-8B 2ep (epoch 1 dev_loss=0.7350) in flight."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

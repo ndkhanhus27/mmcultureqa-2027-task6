@@ -57,3 +57,9 @@
 - **`W4-eval-qwen3vl8b-rslora` (`w2`, greedy)**: `BERTScore-F1 = 0.864283` (`BLEU=30.35`, `ROUGE-L=0.5236`, `best_dev_loss=0.7239` at step 625) — strongest single model by far, beating even `Qwen2.5-VL-32B` MBR (`0.860898`)!
 - **`W5-smoke-qwen3vl32b-train` PASSED (`w1`)**: `Qwen3-VL-32B-Instruct` BF16 (`116s`, 0 OOM, `best_dev_loss=0.8294`). `W5-train-qwen3vl32b-rslora` is now live on `w1`.
 - **Next Queued**: `W4-mbr-4models` (`w2`, combining Qwen3-8B + Qwen2.5-32B + Qwen2.5-7B + E1), `W4b-train-qwen3vl8b-2ep-seed1337` (`w2`, 2-epoch cosine since 1ep loss was still dropping at `0.7239`), and `W5-mbr-5models-grand` (`w1`, all 5 models!).
+
+### Update (`01:10Z`) — Fifth Gate 2 Promotion: `W4-mbr-4models` → **`0.873162`** (`+0.030151` vs E1, `BLEU=31.63`, `ROUGE-L=0.5445`!)
+- **`W4-mbr-qwen3vl8b-only`**: `0.868270` (`+0.003987` vs Qwen3-VL-8B greedy `0.864283`, 95% CI `[+0.002547, +0.005434]`, `p=0.0000`).
+- **`W4-mbr-qwen3vl8b-qwen7b-e1`**: `0.871601` (`BLEU=31.36`, `ROUGE-L=0.5385`).
+- **`W4-mbr-4models` PROMOTED (`PASS Gate 2`)**: **`BERTScore-F1 = 0.873162`** (`P=0.8820`, `R=0.8660`, `BLEU=31.6304`, `ROUGE-L=0.544461`, `Cov=1.0`), beating `W3-mbr-32b-7b-e1` (`0.866690`) by **`+0.006472`** (95% CI `[+0.004758, +0.008279]`, `p=0.0000`, `+437 / -243 / =320`). Severe `<0.75` errors dropped **83%** (`36 → 6`, floor `0.7325`); `>=0.90` near-exact answers more than doubled (`141 → 305`).
+- **In-Flight Training**: `W5-train-qwen3vl32b-rslora` (`w1`) hit **`dev_loss = 0.7235` at just step 156 (25%)** (beating Qwen3-VL-8B's final step-625 loss `0.7239`!). `W4b-train-qwen3vl8b-2ep-seed1337` (`w2`) completed epoch 1 (`dev_loss = 0.7350`).
