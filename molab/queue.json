@@ -1818,7 +1818,7 @@
       "id": "W10-smoke-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W8b-eval-qwen3vl32b-gated-ocr"
       ],
@@ -1847,7 +1847,7 @@
       "id": "W10-eval-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-smoke-qwen3vl32b-visual-wikirag"
       ],
@@ -1876,9 +1876,7 @@
       "wave": "W11",
       "worker": "w1",
       "enabled": true,
-      "after": [
-        "W10-eval-qwen3vl32b-visual-wikirag"
-      ],
+      "after": [],
       "set": {
         "MODE": "eval_mbr",
         "SPLIT": "dev",
@@ -1919,7 +1917,6 @@
           "W5-sample-qwen3vl32b-mbr",
           "W8a-eval-qwen3vl32b-hires784k",
           "W8b-eval-qwen3vl32b-gated-ocr",
-          "W10-eval-qwen3vl32b-visual-wikirag",
           "W4-sample-qwen3vl8b-mbr",
           "W3-sample-qwen32b-mbr",
           "W2-sample-qwen7b-mbr",
@@ -1927,7 +1924,6 @@
         ],
         "CANDIDATE_WEIGHTS": [
           3.0,
-          1.5,
           1.5,
           1.5,
           2.5,
@@ -1962,7 +1958,7 @@
         "OCR_MAX_PIXELS": 786432,
         "OCR_MAX_NEW_TOKENS": 96,
         "GATED_SELF_OCR": true,
-        "VISUAL_WIKI_RAG": true,
+        "VISUAL_WIKI_RAG": false,
         "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
         "VISUAL_RAG_MIN_COSINE": 0.85,
         "VISUAL_RAG_MIN_MARGIN": 0.02,
@@ -1993,7 +1989,7 @@
         "OCR_MAX_PIXELS": 786432,
         "OCR_MAX_NEW_TOKENS": 96,
         "GATED_SELF_OCR": true,
-        "VISUAL_WIKI_RAG": true,
+        "VISUAL_WIKI_RAG": false,
         "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
         "VISUAL_RAG_MIN_COSINE": 0.85,
         "VISUAL_RAG_MIN_MARGIN": 0.02,
@@ -2020,7 +2016,6 @@
           "W11c-eval-qwen3vl32b-ocr-wikirag-hires",
           "W8a-eval-qwen3vl32b-hires784k",
           "W8b-eval-qwen3vl32b-gated-ocr",
-          "W10-eval-qwen3vl32b-visual-wikirag",
           "W4-sample-qwen3vl8b-mbr",
           "W3-sample-qwen32b-mbr",
           "W2-sample-qwen7b-mbr",
@@ -2030,7 +2025,6 @@
           3.0,
           2.0,
           1.5,
-          1.2,
           1.2,
           2.5,
           2.0,
