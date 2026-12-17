@@ -140,3 +140,10 @@
 - **`W10-v3-eval-mdpo-hires` (`20261217T181739Z_W10-v3-eval-mdpo-hires`)**: **`0.866078`** (`P=0.869787`, `R=0.863939`, `BLEU=30.8273`, `ROUGE-L=0.527997`, `Cov=1.0000`). **FAIL Gate 2** vs `W8a` (`0.868156`): `Delta -0.002079`, 95% CI `[-0.004104, +0.000015]`, `p=0.9735`, Harm `19.10%`. Beat text-only `W9a-v3` by `+0.000605` (`P: +0.004534`).
 - **Decision**: **SKIP `W12`** merge and trigger **Global Early Stop**, retaining **`W8a-eval-qwen3vl32b-hires784k` (`0.868156`, `W5-train-qwen3vl32b-rslora` @ `786k px`)** as final 1-pass champion.
 - **Next**: Queue `W12-submit-devtest-final-1pass` (`w1`, `786432 px`, pure 1-pass greedy, `GATED_SELF_OCR=false`, `VISUAL_WIKI_RAG=false`), then finalize submission zip, `halt: true`, `red_team_audit.py`, and `paper_tables.py`.
+
+
+## 2026-12-17 19:36Z — Final Auto-Finalization Complete (`format OK`, `4/4 PASS`, `halt: true`)
+- **Final `submit_devtest`**: Completed `20261217T185954Z_W12-submit-devtest-final-1pass` (`1,000` `devtest` items @ `MAX_PIXELS=786432`, 1-pass greedy `Qwen3-VL-32B` + `W5` rsLoRA, `0` empty answers, `elapsed_s=1324.5s`).
+- **Halted Molab Workers**: Pushed `"halt": true` in `molab/queue.json` (`4133bb7`).
+- **Submission Verified**: Packaged `submissions/best_checkpoint/prediction.zip` (`1000/1000` exact ID match against `devtest_en.parquet`, `0` empty, official `check_format.py`: `format OK`, SHA-256 `d38a24fa3fa9e7ddfd53299b56fa954748f4245df01cf2ca97d05c31a05050e7`).
+- **Red-Team Audit & Paper Tables**: `python tools/red_team_audit.py` -> **4/4 PASS** (`97` manifests audited, `0` issues, `runs/RED_TEAM_AUDIT_REPORT.md`); `python tools/paper_tables.py` updated `paper/tables/main_results.tex`.
