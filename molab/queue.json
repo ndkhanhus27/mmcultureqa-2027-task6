@@ -1943,7 +1943,7 @@
       "worker": "w1",
       "enabled": true,
       "after": [
-        "W11b-mbr-orchestrated-specialists"
+        "W8b-eval-qwen3vl32b-gated-ocr"
       ],
       "set": {
         "MODE": "eval_greedy",
