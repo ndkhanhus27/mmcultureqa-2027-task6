@@ -71,3 +71,14 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Result**: **`0.860470` BERTScore-F1** (`P=0.862504 / R=0.860296`, `BLEU=29.6982`, `ROUGE-L=0.514181`).
 - **Gate 2 vs Single-Model Greedy Anchor (`0.864283`)**: **FAIL Gate 2** (`Delta -0.003812`, 95% CI `[-0.006078, -0.001733]`, `p=1.0000`, `BERTScore-P: -0.007428`, `BERTScore-R: +0.000020`, Harm `22.20%`).
 - **Diagnosis**: Iso-C isotropic singular-value equalization amplified tail singular directions from the overfitted 2-epoch `seed1337` checkpoint (`0.8602`), collapsing Precision by `-0.0074`.
+
+
+### Wave 5b Final — Single-Model `Qwen3-VL-32B` (`401k px`) `mmBERT-MBR` & Sprint Finalization
+- **Run**: `20261217T065048Z_W5-mbr-qwen3vl32b-only` (`N=1,000` dev, `Coverage=1.0000`)
+- **Result**: **`0.870343` BERTScore-F1** (`P=0.878046 / R=0.864290`, `BLEU=31.4958`, `ROUGE-L=0.537657`) — **highest single-model score achieved** (`+0.027332` over E1 baseline `0.843011`).
+- **Gate 2 Comparisons**:
+  - Vs `Qwen3-VL-32B` greedy (`0.866839`): **PASS Gate 2** (`Delta +0.003504`, 95% CI `[+0.002141, +0.004871]`, `p=0.0000`, Harm `7.50%`).
+  - Vs `Qwen3-VL-8B` greedy (`0.864283`): **PASS Gate 2** (`Delta +0.006060`, 95% CI `[+0.003574, +0.008622]`, `p=0.0000`).
+  - Vs `Qwen3-VL-8B` single-MBR (`0.868270`, apples-to-apples): `Delta +0.002072`, `p=0.0430`, 95% CI `[-0.000280, +0.004521]` (narrowly FAIL Gate 2 → triggered Hard-Stop Rule 2: 3/3 consecutive apples-to-apples Gate-2 failures).
+- **Final EvalAI Submission**: `20261217T070855Z_W9-submit-devtest-qwen3vl32b-hires401k` (`Qwen3-VL-32B` rsLoRA @ `401k px`) packaged to `submissions/best_checkpoint/prediction.zip` (`1000/1000`, `0` empty, official `check_format.py`: `format OK`, SHA-256 `0e9b9147f60071d398bee874535f22edd3747f2877ab8bc61026bf9c287130e0`).
+- **Red-Team Audit**: **4/4 PASS** (`60` manifests audited, `0` issues). ACL LaTeX tables generated in `paper/tables/`.

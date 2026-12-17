@@ -84,3 +84,10 @@
 - **Pulled `20261217T062252Z_W6-eval-qwen3vl8b-isoc-v1`**: **`0.860470`** (`P=0.862504`, `R=0.860296`, `BLEU=29.6982`, `ROUGE-L=0.514181`, `Cov=1.0000`).
 - **Gate 2 vs `W4-eval-qwen3vl8b-rslora` (`0.864283`)**: **FAIL Gate 2** (`Delta -0.003812`, 95% CI `[-0.006078, -0.001733]`, `p=1.0000`).
 - **Hard-Stop Counter**: **`2 / 3`** consecutive Gate-2 failures. Next pull in 15 min for `W5-mbr-qwen3vl32b-only` (`w1`, `401k px` single-model MBR).
+
+
+## 2026-12-17 07:38Z — Automatic Finalization Complete (`halt: true`, `4/4 PASS`, `format OK`)
+- **Pulled `20261217T065048Z_W5-mbr-qwen3vl32b-only`**: **`0.870343`** (`P=0.878046`, `R=0.864290`, `BLEU=31.4958`, `ROUGE-L=0.537657`, `Cov=1.0000`) — PASS Gate 2 vs `32B` greedy (`+0.003504`, `p=0.0000`) and vs `8B` greedy (`+0.006060`, `p=0.0000`), narrowly missed apples-to-apples `ci_low > 0` vs `8B` MBR (`CI [-0.000280, +0.004521]`, `p=0.0430`), triggering Hard-Stop Rule 2 (`3/3`).
+- **Final `submit_devtest`**: Executed `20261217T070855Z_W9-submit-devtest-qwen3vl32b-hires401k` (`1,000` items, `0` empty, `763.2s`), halted both Molab workers (`halt: true` pushed at `f9e158e`).
+- **Submission Verification**: `submissions/best_checkpoint/prediction.zip` (`format OK`, `1000/1000` exact ID match, SHA-256 `0e9b9147f60071d398bee874535f22edd3747f2877ab8bc61026bf9c287130e0`).
+- **Red-Team Audit & Paper Tables**: `tools/red_team_audit.py` -> **4/4 PASS** (`60` manifests); generated `paper/tables/main_results.tex` and `paper/tables/country_breakdown.tex`.
