@@ -113,3 +113,10 @@
 ## 2026-12-17 12:25Z — Policy Update: Strict Low-Latency Cap (`<= 2` VLM Models, Prefer `1` VLM)
 - **Constraint Switch**: Updated `research-state.yaml` to `low_latency_max2_vlm`. Disabled 4–5 model ensembles (`W11a`, `W11b`, `W11d`) in `molab/queue.json` (kept `W4-mbr-4models` `0.873162` & `W11b` `0.876238` as offline references only).
 - **Low-Latency W11 Plan**: Kept `W11c` (`1-VLM Qwen3-VL-32B 786k + Gated Self-OCR`) and `W9a` (`SimPO`), and appended `W11e-mbr-1vlm-qwen3vl32b-specialists` (`1 VLM` only vs `0.870343`) and `W11f-mbr-2vlm-qwen3-32b-8b` (`2 VLMs` `32B + 8B` vs `0.870343`).
+
+
+## 2026-12-17 12:58Z — Low-Latency W11c (`0.868662`) & W11f 2-VLM (`0.873811`) PASS Gate 2!
+- **Pulled `W11c-eval`** (`1 VLM` Greedy `786k px + Gated Self-OCR`): **`0.868662`** (`BLEU=31.6833`, `ROUGE-L=0.536239`) — **PASS Gate 2** vs `W5b` (`+0.001823`, `[+0.000010, +0.003682]`, `p=0.0250`).
+- **Pulled `W11e` (`1 VLM` MBR)**: `0.870119` (vs `W5-mbr` `0.870343`, `-0.000223`, `p=0.6890`).
+- **Pulled `W11f` (`2 VLMs`: `Qwen3-VL-32B` + `Qwen3-VL-8B` MBR)**: **`0.873811`** (`BLEU=32.1805`, `ROUGE-L=0.545347`) — **PROMOTED** (`+0.003469` vs `0.870343`, **PASS Gate 2** `[+0.002252, +0.004778]`, `p=0.0000`; also beats retired 4-model `0.873162`).
+- **Next**: Planning streamlined `devtest` submission for `W11f` (or `W11c`) + Auto-Finalization (`halt: true`, `package_submission.py`, `red_team_audit.py`, `paper_tables.py`).

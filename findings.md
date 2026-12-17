@@ -102,3 +102,15 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **`W11a-mbr-5models-with-qwen3vl32b`** (`20261217T115647Z_W11a-mbr-5models-with-qwen3vl32b`): **`0.875891`** (`P=0.885610 / R=0.867948`, `BLEU=32.3389`, `ROUGE-L=0.549669`, `Cov=1.0000`). **PASS Gate 2** vs `W4-mbr-4models` (`0.873162`): `Delta +0.002729`, 95% CI `[+0.001088, +0.004342]`, `p=0.0010`.
 - **`W11b-mbr-orchestrated-specialists`** (`20261217T115851Z_W11b-mbr-orchestrated-specialists`) — **New Promoted Champion**: **`0.876238`** (`P=0.885867 / R=0.868387`, `BLEU=32.4114`, `ROUGE-L=0.550483`, `Cov=1.0000`, **`+0.033227` over E1 `0.843011`**). **PASS Gate 2** vs `W4-mbr-4models`: `Delta +0.003076`, 95% CI `[+0.001374, +0.004707]`, `p=0.0000` (`+381/-296/=323`, Harm `13.00%`). Adding `W8b` Gated Self-OCR lifted F1 by `+0.000347` over `W11a`.
 - **`W11c-smoke-qwen3vl32b-ocr-wikirag-hires`** (`N=10`): **`0.887314`** (`BLEU=40.9171`, `ROUGE-L=0.622269`, `Cov=1.0000`) vs `0.871909` on the same 10 items (`+0.015405`).
+
+
+### Low-Latency Wave 11c, 11e (1-VLM) & 11f (2-VLM) — Both New Anchors PASS Gate 2!
+- **`W11c-eval-qwen3vl32b-ocr-wikirag-hires`** (`20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires`, `1 VLM` `Qwen3-VL-32B` @ `786k px` + Gated Self-OCR, Greedy):
+  - **`0.868662` BERTScore-F1** (`P=0.874526 / R=0.864565`, `BLEU=31.6833`, `ROUGE-L=0.536239`, `Cov=1.0000`) — **Best 1-VLM Greedy Model**.
+  - **Gate 2 vs `W5b` (`0.866839`)**: **PASS Gate 2** (`Delta +0.001823`, 95% CI `[+0.000010, +0.003682]`, `p=0.0250`, Harm `12.90%`).
+- **`W11e-mbr-1vlm-qwen3vl32b-specialists`** (`20261217T122643Z_W11e-mbr-1vlm-qwen3vl32b-specialists`, `1 VLM` MBR):
+  - `0.870119` (`BLEU=31.4921`, `ROUGE-L=0.536862`); vs `W5-mbr-qwen3vl32b-only` (`0.870343`): `-0.000223` (`p=0.6890`, FAIL).
+- **`W11f-mbr-2vlm-qwen3-32b-8b`** (`20261217T122715Z_W11f-mbr-2vlm-qwen3-32b-8b`, `MAX 2 VLMs`: `Qwen3-VL-32B` specialists + `Qwen3-VL-8B` MBR) — **New Promoted Low-Latency Champion**:
+  - **`0.873811` BERTScore-F1** (`P=0.882801 / R=0.866566`, **`BLEU=32.1805`**, **`ROUGE-L=0.545347`**, `Cov=1.0000`).
+  - **Gate 2 vs 1-VLM MBR Anchor `W5-mbr-qwen3vl32b-only` (`0.870343`)**: **PASS Gate 2** (`Delta +0.003469`, 95% CI **`[+0.002252, +0.004778]`**, **`p=0.0000`**, `+318/-201/=481`, Harm `6.20%`).
+  - **Gate 2 vs `W11e` (`0.870119`)**: **PASS Gate 2** (`Delta +0.003692`, 95% CI **`[+0.002486, +0.004911]`**, `p=0.0000`).

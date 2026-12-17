@@ -40,17 +40,19 @@ offline_multimodel_reference:
     role: "offline_ceiling_only_disabled_by_latency_cap"
 
 current_best_anchor:
-  experiment_id: "W5_qwen3vl32b_low_latency_1vlm"
+  experiment_id: "W11f_mbr_2vlm_qwen3_32b_8b"
   status: "active_low_latency_anchor"
-  source_run_greedy_401k: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
-  source_run_greedy_786k: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
+  source_run_greedy_1vlm: "20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires"
   source_run_1vlm_mbr: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
+  source_run_2vlm_mbr: "20261217T122715Z_W11f-mbr-2vlm-qwen3-32b-8b"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  dev_bertscore_f1_greedy_401k: 0.866839
-  dev_bertscore_f1_greedy_786k: 0.868156
+  dev_bertscore_f1_greedy_1vlm: 0.868662
   dev_bertscore_f1_1vlm_mbr: 0.870343
+  dev_bertscore_f1_2vlm_mbr: 0.873811
+  dev_bleu_2vlm_mbr: 32.1805
+  dev_rouge_l_2vlm_mbr: 0.545347
   dev_coverage: 1.0
-  notes: "Strict Low-Latency Cap (<=2 VLMs, prefer 1 VLM Qwen3-VL-32B). 1-model greedy anchor = 0.866839 / 0.868156; 1-2 VLM MBR anchor = 0.870343 (NOT 4-model 0.873162). Running W11c (1-VLM 786k+OCR), W11e (1-VLM MBR), W11f (2-VLM 32B+8B MBR), and W9a (SimPO)."
+  notes: "PROMOTED ON PASS GATE 2! (1) W11c (1-VLM Qwen3-VL-32B @ 786k px + Gated Self-OCR greedy) = 0.868662 (+0.001823 vs W5b 0.866839, PASS Gate 2 [0.000010, 0.003682], p=0.0250). (2) W11f (2-VLM MBR: Qwen3-VL-32B specialists + Qwen3-VL-8B) = 0.873811 (+0.003469 vs 1-VLM MBR 0.870343, PASS Gate 2 [0.002252, 0.004778], p=0.0000, Harm 6.2%). Ready for final devtest packaging + halt."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped
