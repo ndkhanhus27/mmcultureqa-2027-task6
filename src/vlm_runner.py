@@ -1169,6 +1169,12 @@ def run_merge_adapters(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     """Merge multiple same-architecture PEFT adapters using Linear Soup, TIES, or Iso-C."""
     out_dir.mkdir(parents=True, exist_ok=True)
     sources = [Path(p) for p in (cfg.get("MERGE_ADAPTERS") or [])]
+    for jid in (cfg.get("MERGE_FROM_JOBS") or []):
+        subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
+        rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
+        sources.append(resolve_job_artifact(str(jid), rel_cands))
+    if not sources:
+        raise ValueError("merge_adapters requires MERGE_ADAPTERS or MERGE_FROM_JOBS.")
     method = str(cfg.get("MERGE_METHOD", "iso_c"))
     weights = cfg.get("MERGE_WEIGHTS")
     out_rank = cfg.get("MERGE_OUT_RANK")

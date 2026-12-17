@@ -729,7 +729,7 @@
       "id": "W4b-mbr-5models-with-seed1337",
       "wave": "W4",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W4b-sample-qwen3vl8b-2ep-mbr"],
       "set": {
         "MODE": "eval_mbr",
@@ -752,7 +752,7 @@
       "id": "W6-smoke-internvl3-train",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W4b-mbr-5models-with-seed1337"],
       "allow_low": true,
       "set": {
@@ -778,7 +778,7 @@
       "id": "W6-train-internvl3-rslora",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W6-smoke-internvl3-train"],
       "allow_low": true,
       "set": {
@@ -804,7 +804,7 @@
       "id": "W6-smoke-eval-internvl3",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W6-train-internvl3-rslora"],
       "set": {
         "MODE": "eval_greedy",
@@ -825,7 +825,7 @@
       "id": "W6-eval-internvl3-rslora",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W6-smoke-eval-internvl3"],
       "set": {
         "MODE": "eval_greedy",
@@ -845,7 +845,7 @@
       "id": "W6-sample-internvl3-mbr",
       "wave": "W6",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": ["W6-eval-internvl3-rslora"],
       "set": {
         "MODE": "sample_candidates",
@@ -1008,7 +1008,7 @@
       "id": "W5-mbr-5models-grand",
       "wave": "W5",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": ["W5-sample-qwen3vl32b-mbr"],
       "set": {
         "MODE": "eval_mbr",
@@ -1025,7 +1025,7 @@
       "id": "W5-mbr-6models-grand",
       "wave": "W5",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": ["W5-mbr-5models-grand"],
       "set": {
         "MODE": "eval_mbr",
@@ -1044,6 +1044,191 @@
         "RUN_SCORER": true
       },
       "why": "H5+H4b 6-Model Grand Ensemble: Qwen3-VL-32B (3.0) + Qwen3-VL-8B s42 (2.5) + Qwen3-VL-8B s1337 (1.8) + Qwen2.5-VL-32B (2.0) + Qwen2.5-VL-7B (1.2) + E1 3B (0.6). Promote only on PASS Gate 2."
+    },
+    {
+      "id": "W5b-eval-qwen3vl32b-hires401k",
+      "wave": "W5",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W5-mbr-qwen3vl32b-only"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 8,
+        "RUN_SCORER": true
+      },
+      "why": "H5b Single-Model Resolution Control (on w1): Test if increasing inference resolution (262k -> 401k px) on the exact same Qwen3-VL-32B single checkpoint improves Arabic OCR & fine visual grounding. Promote only on PASS Gate 2 vs 262k greedy."
+    },
+    {
+      "id": "W6-merge-qwen3vl8b-isoc-v1",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "merge_adapters",
+        "MERGE_FROM_JOBS": ["W4-train-qwen3vl8b-rslora", "W4b-train-qwen3vl8b-2ep-seed1337"],
+        "MERGE_METHOD": "iso_c",
+        "MERGE_WEIGHTS": [0.65, 0.35],
+        "MERGE_OUT_RANK": 32
+      },
+      "why": "H6a Single-Model Zero-Overhead Merge (on w2): Iso-C isotropic singular-value merge of Qwen3-VL-8B seed42 (0.8643) + seed1337 (0.8602) into 1 single adapter."
+    },
+    {
+      "id": "W6-eval-qwen3vl8b-isoc-v1",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-merge-qwen3vl8b-isoc-v1"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W6-merge-qwen3vl8b-isoc-v1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H6a Single-Model Gate 2 Eval: Test if Iso-C merged Qwen3-VL-8B (0 latency overhead) beats single-model Qwen3-VL-8B greedy (0.864283)."
+    },
+    {
+      "id": "W6-merge-qwen3vl8b-ties-v1",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-eval-qwen3vl8b-isoc-v1"],
+      "allow_low": true,
+      "set": {
+        "MODE": "merge_adapters",
+        "MERGE_FROM_JOBS": ["W4-train-qwen3vl8b-rslora", "W4b-train-qwen3vl8b-2ep-seed1337"],
+        "MERGE_METHOD": "ties",
+        "MERGE_WEIGHTS": [0.65, 0.35],
+        "MERGE_DENSITY": 0.7,
+        "MERGE_OUT_RANK": 32
+      },
+      "why": "H6b Single-Model Zero-Overhead Merge (on w2): TIES sign-election merge of Qwen3-VL-8B seed42 + seed1337 into 1 single adapter."
+    },
+    {
+      "id": "W6-eval-qwen3vl8b-ties-v1",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-merge-qwen3vl8b-ties-v1"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W6-merge-qwen3vl8b-ties-v1",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H6b Single-Model Gate 2 Eval: Test if TIES merged Qwen3-VL-8B (0 latency overhead) beats single-model Qwen3-VL-8B greedy (0.864283)."
+    },
+    {
+      "id": "W6-train-qwen3vl8b-1ep-seed777",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-eval-qwen3vl8b-ties-v1"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.00009,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 8,
+        "GRAD_ACCUM": 16,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 777
+      },
+      "why": "H6c 2nd Optimal 1-Epoch Seed (on w2): Train clean 1-epoch Qwen3-VL-8B (LR=9e-5, seed=777) for 3-adapter Iso-C/TIES single-model weight merging (same rank r=32)."
+    },
+    {
+      "id": "W6-eval-qwen3vl8b-1ep-seed777",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-train-qwen3vl8b-1ep-seed777"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W6-train-qwen3vl8b-1ep-seed777",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H6c Single-Model Eval: Evaluate Qwen3-VL-8B 1-epoch seed777 on full 1,000 dev items."
+    },
+    {
+      "id": "W6-merge-qwen3vl8b-3seed-isoc",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-eval-qwen3vl8b-1ep-seed777"],
+      "allow_low": true,
+      "set": {
+        "MODE": "merge_adapters",
+        "MERGE_FROM_JOBS": [
+          "W4-train-qwen3vl8b-rslora",
+          "W6-train-qwen3vl8b-1ep-seed777",
+          "W4b-train-qwen3vl8b-2ep-seed1337"
+        ],
+        "MERGE_METHOD": "iso_c",
+        "MERGE_WEIGHTS": [0.45, 0.40, 0.15],
+        "MERGE_OUT_RANK": 32
+      },
+      "why": "H6c 3-Seed Iso-C Single-Model Merge: Consolidate 3 Qwen3-VL-8B adapters into 1 single checkpoint (0 inference latency overhead)."
+    },
+    {
+      "id": "W6-eval-qwen3vl8b-3seed-isoc",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-merge-qwen3vl8b-3seed-isoc"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_8b",
+        "ADAPTER_FROM_JOB": "W6-merge-qwen3vl8b-3seed-isoc",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 24,
+        "RUN_SCORER": true
+      },
+      "why": "H6c Single-Model Gate 2 Eval: Evaluate 3-seed Iso-C merged Qwen3-VL-8B on full 1,000 dev items (0 latency overhead). Promote only on PASS Gate 2 vs best single model."
     },
     {
       "id": "W9-submit-devtest-e1",
