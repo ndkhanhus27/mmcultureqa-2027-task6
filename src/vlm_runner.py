@@ -1413,6 +1413,47 @@ def compute_simpo_loss(
     return simpo
 
 
+def _corrupt_image_for_mdpo(img: Any) -> Any:
+    """Create a resolution-corrupted image (25% downscale + Gaussian blur) for mDPO visual grounding preference."""
+    from PIL import Image, ImageFilter
+
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    small_w, small_h = max(32, w // 4), max(32, h // 4)
+    corrupt = rgb.resize((small_w, small_h), Image.Resampling.BILINEAR)
+    corrupt = corrupt.filter(ImageFilter.GaussianBlur(radius=3.0))
+    return corrupt.resize((w, h), Image.Resampling.BILINEAR)
+
+
+def compute_mdpo_total_loss(
+    chosen_avg_logp: Any,
+    rejected_avg_logp: Any,
+    corrupt_chosen_avg_logp: Any = None,
+    beta: float = 2.0,
+    gamma: float = 0.5,
+    sft_weight: float = 0.25,
+    mdpo_visual_weight: float = 0.0,
+) -> Any:
+    """Combine SimPO text preference with optional mDPO conditional visual preference (Wang et al., 2024)."""
+    text_loss = compute_simpo_loss(
+        chosen_avg_logp,
+        rejected_avg_logp,
+        beta=beta,
+        gamma=gamma,
+        sft_weight=sft_weight,
+    )
+    if mdpo_visual_weight > 0.0 and corrupt_chosen_avg_logp is not None:
+        vis_loss = compute_simpo_loss(
+            chosen_avg_logp,
+            corrupt_chosen_avg_logp,
+            beta=beta,
+            gamma=gamma,
+            sft_weight=0.0,
+        )
+        return text_loss + mdpo_visual_weight * vis_loss
+    return text_loss
+
+
 def _seq_avg_logp(model: Any, processor: Any, img: Any, prompt_spec: dict[str, Any], question: str, answer: str, device: Any):
     """Compute differentiable length-normalized average log-probability of `answer` given `(img, question)`."""
     import torch
@@ -1579,7 +1620,8 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     beta = float(cfg.get("SIMPO_BETA", 2.0))
     gamma = float(cfg.get("SIMPO_GAMMA", 0.5))
     sft_weight = float(cfg.get("SIMPO_SFT_WEIGHT", 0.2))
-    base_lr = float(cfg.get("LEARNING_RATE", 1.5e-5))
+    mdpo_visual_weight = float(cfg.get("MDPO_VISUAL_WEIGHT", 0.0))
+    base_lr = float(cfg.get("LEARNING_RATE", 1e-5))
     grad_accum = max(1, int(cfg.get("GRAD_ACCUM", 8)))
     total_steps = max(1, math.ceil(max(1, len(pairs)) / grad_accum))
     warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.1))))
@@ -1597,12 +1639,34 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         img = _load_image_variant(data_root / pair["image"])
         lp_w = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["chosen"], device)
         lp_l = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["rejected"], device)
-        loss_raw = compute_simpo_loss(lp_w, lp_l, beta=beta, gamma=gamma, sft_weight=sft_weight)
+        lp_w_corrupt = (
+            _seq_avg_logp(
+                model,
+                processor,
+                _corrupt_image_for_mdpo(img),
+                prompt_spec,
+                pair["question"],
+                pair["chosen"],
+                device,
+            )
+            if mdpo_visual_weight > 0.0
+            else None
+        )
+        loss_raw = compute_mdpo_total_loss(
+            lp_w,
+            lp_l,
+            corrupt_chosen_avg_logp=lp_w_corrupt,
+            beta=beta,
+            gamma=gamma,
+            sft_weight=sft_weight,
+            mdpo_visual_weight=mdpo_visual_weight,
+        )
         loss = loss_raw / grad_accum
         if not torch.isfinite(loss):
-            raise RuntimeError(f"Non-finite SimPO loss at pair {idx}")
+            raise RuntimeError(f"Non-finite SimPO/mDPO loss at pair {idx}")
         loss.backward()
         losses.append(float(loss_raw.item()))
+        del lp_w, lp_l, lp_w_corrupt, loss_raw, loss
 
         if idx % grad_accum == 0 or idx == len(pairs):
             cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
@@ -1630,6 +1694,7 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         "init_adapter_dir": str(init_adapter_dir),
         "pool_size": len(pool_rows),
         "hard_neg_pairs": len(pairs),
+        "mdpo_visual_weight": mdpo_visual_weight,
         "optimizer_steps": step,
         "mean_simpo_loss": round(sum(losses) / max(1, len(losses)), 6) if losses else None,
         "final_dev_loss": round(dev_loss, 6) if dev_loss is not None else None,

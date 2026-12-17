@@ -126,3 +126,9 @@
 - **Policy Revert (`strict_single_model_32b`)**: Cancelled 2-VLM `W11-devtest-*` pipeline, retired `W11f` (`0.873811`) to offline reference, and locked **`W11c-eval-qwen3vl32b-ocr-wikirag-hires` (`0.868662`)** as our 1-model greedy baseline to beat (Wave Cap W12, Global Early Stop on 3 consecutive Gate-2 fails vs `0.868662`).
 - **Speed & Reliability Fix (`src/visual_rag.py`)**: Replaced 154 sequential REST calls with batched MediaWiki Action API (`4` requests total), added `0.15s` pacing + HTTP 429 retry-once backoff on thumbnails, and explicit `pixel_values` dtype casting in SigLIP feature extraction.
 - **Re-enabled W10 (`w1`) + W9a (`w2`)**: Matched-control ablations on top of `W11c` (`786k px + Gated Self-OCR`).
+
+
+## 2026-12-17 14:28Z — Final Architecture Lock: Strict 1-Model, 1-Pass Unified Greedy (`W8a` `0.868156`)
+- **Architecture Lock (`strict_1model_1pass_greedy`)**: Dropped RAG (`W10b-*`, `configs/mena_wiki_categories.json`), MBR, and 2-pass OCR branching (`W11c` `0.868662` retired to reference). Locked **`W8a-eval-qwen3vl32b-hires784k` (`0.868156`, pure 1-pass greedy @ `786k px`)** as baseline to beat.
+- **Implemented `mDPO` Visual Preference (`src/vlm_runner.py`)**: Added `_corrupt_image_for_mdpo` (25% downscale + Gaussian blur r=3.0) + `compute_mdpo_total_loss` (`MDPO_VISUAL_WEIGHT=0.5`) inside `run_train_simpo` (`train`-only, zero dev leakage, `0%` inference latency overhead).
+- **Parallel Queue**: `w2` runs **`W9a` (`mmBERT`-SimPO)**; `w1` runs **`W10-mdpo-hires` (`mDPO` visual + text preference @ `589k px`)**, both evaluated via identical 1-pass greedy @ `786k px`. Conditional `W12` merge ONLY if both pass Gate 2 vs `0.868156`.

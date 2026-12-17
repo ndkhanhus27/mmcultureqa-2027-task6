@@ -154,3 +154,23 @@ def test_simpo_loss_prefers_chosen_over_rejected() -> None:
     bad = compute_simpo_loss(-1.5, -0.4, beta=2.0, gamma=0.5, sft_weight=0.2)
     assert math.isfinite(good) and math.isfinite(bad)
     assert good < bad
+
+
+def test_mdpo_visual_preference_loss_and_image_corruption() -> None:
+    import math
+    import numpy as np
+    from PIL import Image
+    from src.vlm_runner import _corrupt_image_for_mdpo, compute_mdpo_total_loss
+
+    arr = np.zeros((128, 160, 3), dtype=np.uint8)
+    arr[::2, ::2] = 255
+    img = Image.fromarray(arr, mode="RGB")
+    corrupt = _corrupt_image_for_mdpo(img)
+    assert corrupt.size == img.size
+    assert corrupt.mode == "RGB"
+    assert np.std(np.asarray(corrupt)) < np.std(arr)
+
+    vis_good = compute_mdpo_total_loss(-0.4, -1.5, corrupt_chosen_avg_logp=-1.4, mdpo_visual_weight=0.5)
+    vis_bad = compute_mdpo_total_loss(-0.4, -1.5, corrupt_chosen_avg_logp=-0.2, mdpo_visual_weight=0.5)
+    assert math.isfinite(vis_good) and math.isfinite(vis_bad)
+    assert vis_good < vis_bad
