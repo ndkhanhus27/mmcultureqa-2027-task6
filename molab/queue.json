@@ -1661,7 +1661,7 @@
       "id": "W9a-smoke-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": false,
+      "enabled": true,
       "after": [],
       "allow_low": true,
       "set": {
@@ -1687,7 +1687,7 @@
       "id": "W9a-train-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": false,
+      "enabled": true,
       "after": [
         "W9a-smoke-qwen3vl32b-simpo"
       ],
@@ -1718,22 +1718,25 @@
       "id": "W9a-smoke-eval-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": false,
+      "enabled": true,
       "after": [
         "W9a-train-qwen3vl32b-simpo"
       ],
       "set": {
         "MODE": "eval_greedy",
         "RUN_MODE": "smoke",
-        "SMOKE_N": 5,
+        "SMOKE_N": 10,
         "SPLIT": "dev",
         "BASE_MODEL_KEY": "qwen3_vl_32b",
         "ADAPTER_FROM_JOB": "W9a-train-qwen3vl32b-simpo",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
-        "MAX_PIXELS": 401408,
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
         "MAX_NEW_TOKENS": 128,
-        "EVAL_BATCH_SIZE": 8,
+        "EVAL_BATCH_SIZE": 4,
         "RUN_SCORER": true
       },
       "why": "Sprint 2 W9a Eval Smoke Gate: Verify SimPO-aligned Qwen3-VL-32B generates cleanly with Coverage=1.0."
@@ -1742,7 +1745,7 @@
       "id": "W9a-eval-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": false,
+      "enabled": true,
       "after": [
         "W9a-smoke-eval-qwen3vl32b-simpo"
       ],
@@ -1754,12 +1757,15 @@
         "ADAPTER_FROM_JOB": "W9a-train-qwen3vl32b-simpo",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
-        "MAX_PIXELS": 401408,
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
         "MAX_NEW_TOKENS": 128,
-        "EVAL_BATCH_SIZE": 8,
+        "EVAL_BATCH_SIZE": 4,
         "RUN_SCORER": true
       },
-      "why": "Sprint 2 W9a Full Dev Eval: Test if mmBERT-aligned SimPO on Qwen3-VL-32B beats 0.866839 greedy baseline (Gate 2 Paired Bootstrap) with 0% inference latency overhead."
+      "why": "1-Model W9a Full Dev (w2): Matched-control eval of mmBERT-aligned SimPO Qwen3-VL-32B with 786k px + Gated Self-OCR vs W11c (0.868662). Gate 2 Paired Bootstrap."
     },
     {
       "id": "W8b-smoke-qwen3vl32b-gated-ocr",
@@ -1818,10 +1824,8 @@
       "id": "W10-smoke-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": false,
-      "after": [
-        "W8b-eval-qwen3vl32b-gated-ocr"
-      ],
+      "enabled": true,
+      "after": [],
       "set": {
         "MODE": "eval_greedy",
         "RUN_MODE": "smoke",
@@ -1831,23 +1835,26 @@
         "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
-        "MAX_PIXELS": 401408,
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
         "VISUAL_WIKI_RAG": true,
         "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
         "VISUAL_RAG_MIN_COSINE": 0.85,
         "VISUAL_RAG_MIN_MARGIN": 0.02,
         "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
         "MAX_NEW_TOKENS": 128,
-        "EVAL_BATCH_SIZE": 8,
+        "EVAL_BATCH_SIZE": 4,
         "RUN_SCORER": true
       },
-      "why": "Sprint 2 W10 Smoke Gate (w1): Verify public Wikipedia SigLIP MENA landmark index build + ReflectiVA gating (cosine>=0.85, margin>=0.02) on 20 dev items."
+      "why": "1-Model W10 Smoke Gate (w1): Verify batched MediaWiki SigLIP Visual-Wiki RAG + ReflectiVA gating on top of W11c (786k px + Gated Self-OCR, 20 dev items)."
     },
     {
       "id": "W10-eval-qwen3vl32b-visual-wikirag",
       "wave": "W10",
       "worker": "w1",
-      "enabled": false,
+      "enabled": true,
       "after": [
         "W10-smoke-qwen3vl32b-visual-wikirag"
       ],
@@ -1859,17 +1866,20 @@
         "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
-        "MAX_PIXELS": 401408,
+        "MAX_PIXELS": 786432,
+        "OCR_MAX_PIXELS": 786432,
+        "OCR_MAX_NEW_TOKENS": 96,
+        "GATED_SELF_OCR": true,
         "VISUAL_WIKI_RAG": true,
         "VISUAL_RAG_MODEL": "google/siglip-so400m-patch14-384",
         "VISUAL_RAG_MIN_COSINE": 0.85,
         "VISUAL_RAG_MIN_MARGIN": 0.02,
         "VISUAL_RAG_REQUIRE_LANDMARK_Q": true,
         "MAX_NEW_TOKENS": 128,
-        "EVAL_BATCH_SIZE": 8,
+        "EVAL_BATCH_SIZE": 4,
         "RUN_SCORER": true
       },
-      "why": "Sprint 2 W10 (Group 2 MENA Landmarks): Test zero-leakage SigLIP Visual-to-Wikipedia RAG with ReflectiVA gating (cosine>=0.85) against 0.866839 greedy baseline."
+      "why": "1-Model W10 Full Dev (w1): Matched-control ablation adding SigLIP Visual-to-Wikipedia MENA Landmark RAG + ReflectiVA gating onto W11c (0.868662). Gate 2 vs 0.868662."
     },
     {
       "id": "W11a-mbr-5models-with-qwen3vl32b",
@@ -2101,7 +2111,7 @@
       "id": "W11-devtest-qwen3vl8b-sample",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
@@ -2130,7 +2140,7 @@
       "id": "W11-devtest-qwen3vl32b-hires-ocr",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W11-devtest-qwen3vl8b-sample"
       ],
@@ -2158,7 +2168,7 @@
       "id": "W11-devtest-qwen3vl32b-sample",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W11-devtest-qwen3vl32b-hires-ocr"
       ],
@@ -2189,7 +2199,7 @@
       "id": "W11-devtest-mbr-2vlm-final",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W11-devtest-qwen3vl32b-sample"
       ],

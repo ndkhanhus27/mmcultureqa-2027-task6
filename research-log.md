@@ -120,3 +120,9 @@
 - **Pulled `W11e` (`1 VLM` MBR)**: `0.870119` (vs `W5-mbr` `0.870343`, `-0.000223`, `p=0.6890`).
 - **Pulled `W11f` (`2 VLMs`: `Qwen3-VL-32B` + `Qwen3-VL-8B` MBR)**: **`0.873811`** (`BLEU=32.1805`, `ROUGE-L=0.545347`) — **PROMOTED** (`+0.003469` vs `0.870343`, **PASS Gate 2** `[+0.002252, +0.004778]`, `p=0.0000`; also beats retired 4-model `0.873162`).
 - **Next**: Planning streamlined `devtest` submission for `W11f` (or `W11c`) + Auto-Finalization (`halt: true`, `package_submission.py`, `red_team_audit.py`, `paper_tables.py`).
+
+
+## 2026-12-17 14:02Z — Policy Update: Strict 1-Model (`Qwen3-VL-32B` ONLY) & Parallel W10 + W9a
+- **Policy Revert (`strict_single_model_32b`)**: Cancelled 2-VLM `W11-devtest-*` pipeline, retired `W11f` (`0.873811`) to offline reference, and locked **`W11c-eval-qwen3vl32b-ocr-wikirag-hires` (`0.868662`)** as our 1-model greedy baseline to beat (Wave Cap W12, Global Early Stop on 3 consecutive Gate-2 fails vs `0.868662`).
+- **Speed & Reliability Fix (`src/visual_rag.py`)**: Replaced 154 sequential REST calls with batched MediaWiki Action API (`4` requests total), added `0.15s` pacing + HTTP 429 retry-once backoff on thumbnails, and explicit `pixel_values` dtype casting in SigLIP feature extraction.
+- **Re-enabled W10 (`w1`) + W9a (`w2`)**: Matched-control ablations on top of `W11c` (`786k px + Gated Self-OCR`).

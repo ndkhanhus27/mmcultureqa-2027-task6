@@ -27,8 +27,8 @@ scorer:
   num_layers: 17
 
 inference_constraint:
-  mode: "low_latency_max2_vlm"
-  rule: "Hard <= 2 VLM model cap (prefer 1 single VLM Qwen3-VL-32B with specialist routing; max 2 VLMs Qwen3-VL-32B + Qwen3-VL-8B if MBR is used; NO 4-5 model ensembles). Wave Cap W11; Global Early Stop on 3 consecutive Gate-2 failures."
+  mode: "strict_single_model_32b"
+  rule: "Strict 1 single VLM (Qwen3-VL-32B-Instruct ONLY) for low latency & ACL paper novelty; no multi-model ensembling. Wave Cap W12; Global Early Stop on 3 consecutive Gate-2 failures vs 0.868662."
 
 offline_multimodel_reference:
   w4_mbr_4models:
@@ -37,22 +37,23 @@ offline_multimodel_reference:
   w11b_mbr_orchestrated_specialists_5models:
     source_run: "20261217T115851Z_W11b-mbr-orchestrated-specialists"
     dev_bertscore_f1: 0.876238
-    role: "offline_ceiling_only_disabled_by_latency_cap"
+    role: "offline_ceiling_only_disabled_by_1model_policy"
+  w11f_mbr_2vlm_qwen3_32b_8b:
+    source_run: "20261217T122715Z_W11f-mbr-2vlm-qwen3-32b-8b"
+    dev_bertscore_f1: 0.873811
+    role: "offline_2vlm_ceiling_only_retired_by_1model_policy"
 
 current_best_anchor:
-  experiment_id: "W11f_mbr_2vlm_qwen3_32b_8b"
-  status: "active_low_latency_anchor"
-  source_run_greedy_1vlm: "20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires"
-  source_run_1vlm_mbr: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
-  source_run_2vlm_mbr: "20261217T122715Z_W11f-mbr-2vlm-qwen3-32b-8b"
+  experiment_id: "W11c_qwen3vl32b_hires786k_gated_ocr"
+  status: "active_single_model_anchor"
+  source_run: "20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires"
+  previous_greedy_run: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  dev_bertscore_f1_greedy_1vlm: 0.868662
-  dev_bertscore_f1_1vlm_mbr: 0.870343
-  dev_bertscore_f1_2vlm_mbr: 0.873811
-  dev_bleu_2vlm_mbr: 32.1805
-  dev_rouge_l_2vlm_mbr: 0.545347
+  dev_bertscore_f1: 0.868662
+  dev_bleu: 31.6833
+  dev_rouge_l: 0.536239
   dev_coverage: 1.0
-  notes: "PROMOTED ON PASS GATE 2! (1) W11c (1-VLM Qwen3-VL-32B @ 786k px + Gated Self-OCR greedy) = 0.868662 (+0.001823 vs W5b 0.866839, PASS Gate 2 [0.000010, 0.003682], p=0.0250). (2) W11f (2-VLM MBR: Qwen3-VL-32B specialists + Qwen3-VL-8B) = 0.873811 (+0.003469 vs 1-VLM MBR 0.870343, PASS Gate 2 [0.002252, 0.004778], p=0.0000, Harm 6.2%). Ready for final devtest packaging + halt."
+  notes: "Locked 1-Model Greedy Baseline to beat (Gate 2 Paired Bootstrap 95% CI ci_low > 0 on full 1,000 dev). Running novel single-model specialists in parallel: W10 (SigLIP Visual-to-Wiki RAG + ReflectiVA gating on w1) and W9a (mmBERT-aligned SimPO on w2). Wave Cap W12; Global Early Stop on 3 consecutive Gate-2 fails vs 0.868662."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

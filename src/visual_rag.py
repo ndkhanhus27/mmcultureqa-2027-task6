@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from io import BytesIO
@@ -108,32 +110,115 @@ def fetch_wikipedia_landmark_entry(title: str, timeout: float = 12.0) -> dict[st
     }
 
 
-def _download_pil_image(url: str, timeout: float = 15.0) -> Any | None:
+def fetch_wikipedia_landmark_entries_batch(titles: Sequence[str], batch_size: int = 20, timeout: float = 15.0) -> list[dict[str, Any]]:
+    """Fetch public Wikipedia summaries + thumbnail URLs via batched MediaWiki Action API calls."""
+    entries: list[dict[str, Any]] = []
+    seen_titles: set[str] = set()
+    headers = {"User-Agent": "MMCultureQA-Research/1.0 (https://github.com/ndkhanhus27/mmcultureqa-2027-task6; Python-urllib)"}
+    for i in range(0, len(titles), batch_size):
+        chunk = list(titles[i : i + batch_size])
+        params = urllib.parse.urlencode(
+            {
+                "action": "query",
+                "format": "json",
+                "redirects": "1",
+                "prop": "pageimages|extracts",
+                "piprop": "thumbnail",
+                "pithumbsize": "384",
+                "pilimit": "max",
+                "exlimit": "max",
+                "exintro": "1",
+                "exsentences": "2",
+                "explaintext": "1",
+                "titles": "|".join(chunk),
+            }
+        )
+        url = f"https://en.wikipedia.org/w/api.php?{params}"
+        req = urllib.request.Request(url, headers=headers)
+        data: dict[str, Any] | None = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as err:
+                if err.code in {429, 503} and attempt < 2:
+                    wait_s = 3.0 * (attempt + 1)
+                    print(f"[visual_rag] Wikipedia API {err.code} on chunk {i}; sleeping {wait_s:.1f}s...", flush=True)
+                    time.sleep(wait_s)
+                    continue
+                print(f"[visual_rag] MediaWiki batch API error (chunk {i}): {err}", flush=True)
+                break
+            except Exception as exc:
+                print(f"[visual_rag] MediaWiki batch API error (chunk {i}): {exc}", flush=True)
+                break
+        if data is None:
+            continue
+        pages = (data.get("query") or {}).get("pages") or {}
+        for page in pages.values():
+            if page.get("missing") is not None:
+                continue
+            title = str(page.get("title") or "").strip()
+            thumb = (page.get("thumbnail") or {}).get("source")
+            extract = _first_sentence(str(page.get("extract") or ""))
+            if not title or not thumb or not extract or title in seen_titles:
+                continue
+            seen_titles.add(title)
+            entries.append(
+                {
+                    "title": title,
+                    "extract": extract,
+                    "image_url": str(thumb),
+                    "page_url": f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}",
+                }
+            )
+        time.sleep(1.0)
+    return entries
+
+
+def _download_pil_image(url: str, timeout: float = 12.0) -> Any | None:
     from PIL import Image
 
     req = urllib.request.Request(
         url,
-        headers={"User-Agent": "MMCultureQA-Research-Bot/1.0 (SemEval-2027-Task6; academic-research)"},
+        headers={"User-Agent": "MMCultureQA-Research/1.0 (https://github.com/ndkhanhus27/mmcultureqa-2027-task6; Python-urllib)"},
     )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read()
-        return Image.open(BytesIO(raw)).convert("RGB")
-    except Exception:
-        return None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+            return Image.open(BytesIO(raw)).convert("RGB")
+        except urllib.error.HTTPError as err:
+            if err.code in {429, 503} and attempt < 2:
+                retry_after = err.headers.get("Retry-After") if err.headers else None
+                try:
+                    wait_s = float(retry_after) if retry_after else 3.0 * (attempt + 1)
+                except ValueError:
+                    wait_s = 3.0 * (attempt + 1)
+                time.sleep(min(wait_s, 15.0))
+                continue
+            return None
+        except Exception:
+            return None
+    return None
 
 
 def _extract_siglip_features(model: Any, processor: Any, images: Sequence[Any], device: Any, batch_size: int = 16) -> np.ndarray:
     import torch
     import torch.nn.functional as F
 
+    try:
+        model_dtype = next(model.parameters()).dtype
+    except StopIteration:
+        model_dtype = torch.float32
+
     all_feats: list[np.ndarray] = []
     for i in range(0, len(images), batch_size):
         batch_imgs = list(images[i : i + batch_size])
         inputs = processor(images=batch_imgs, return_tensors="pt")
-        inputs = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in inputs.items()}
+        pixel_values = inputs["pixel_values"].to(device=device, dtype=model_dtype)
         with torch.no_grad():
-            feats = model.get_image_features(**inputs)
+            feats = model.get_image_features(pixel_values=pixel_values)
             if hasattr(feats, "pooler_output"):
                 feats = feats.pooler_output
             feats = F.normalize(feats.float(), dim=-1)
@@ -242,20 +327,29 @@ def build_or_load_wikipedia_landmark_index(
 
     cfg = json.loads(titles_path.read_text(encoding="utf-8"))
     titles = list(cfg.get("titles") or [])
-    print(f"[visual_rag] Fetching public Wikipedia summaries & lead images for {len(titles)} MENA landmarks...", flush=True)
+    print(f"[visual_rag] Fetching public Wikipedia summaries & lead images via batch API for {len(titles)} MENA landmarks...", flush=True)
+
+    meta_entries = fetch_wikipedia_landmark_entries_batch(titles)
+    if not meta_entries:
+        print("[visual_rag] Batch API empty, falling back to single REST fetches...", flush=True)
+        for title in titles:
+            entry = fetch_wikipedia_landmark_entry(title)
+            if entry is not None:
+                meta_entries.append(entry)
 
     entries: list[dict[str, Any]] = []
     images: list[Any] = []
-    for title in titles:
-        entry = fetch_wikipedia_landmark_entry(title)
-        if entry is None:
-            continue
+    for idx, entry in enumerate(meta_entries, 1):
         img = _download_pil_image(entry["image_url"])
-        if img is None:
-            continue
-        entries.append(entry)
-        images.append(img)
+        if img is not None:
+            entries.append(entry)
+            images.append(img)
+        if idx % 25 == 0:
+            print(f"[visual_rag] Downloaded {len(entries)}/{idx} landmark thumbnails...", flush=True)
+        time.sleep(0.35)
 
+    if len(entries) < 20 and len(meta_entries) >= 20:
+        raise RuntimeError(f"Too few Wikipedia landmark images downloaded ({len(entries)}/{len(meta_entries)}).")
     if not entries:
         raise RuntimeError("Failed to fetch any Wikipedia landmark images for visual index.")
 
