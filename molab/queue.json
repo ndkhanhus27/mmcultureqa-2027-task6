@@ -726,6 +726,146 @@
       "why": "H4b Candidate Pool: Generate diverse Qwen3-VL-8B 2-epoch seed-1337 candidates for multi-seed + multi-VLM grand MBR."
     },
     {
+      "id": "W4b-mbr-5models-with-seed1337",
+      "wave": "W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4b-sample-qwen3vl8b-2ep-mbr"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W4-sample-qwen3vl8b-mbr",
+          "W4b-sample-qwen3vl8b-2ep-mbr",
+          "W3-sample-qwen32b-mbr",
+          "W2-sample-qwen7b-mbr",
+          "W1-sample-e1-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [2.5, 1.8, 2.0, 1.3, 0.7],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "H4b Multi-Seed Ensemble: Add Qwen3-VL-8B seed-1337 (weight 1.8) to the 0.873162 4-model ensemble. Promote only on PASS Gate 2."
+    },
+    {
+      "id": "W6-smoke-internvl3-train",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W4b-mbr-5models-with-seed1337"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "BASE_MODEL_KEY": "internvl3_8b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 4,
+        "GRAD_ACCUM": 8,
+        "SEED": 42
+      },
+      "why": "H6 Cross-Family Smoke Gate (on w2): Verify OpenGVLab/InternVL3-8B-hf (distinct InternViT vision encoder) BF16 rsLoRA + NEFTune trains cleanly on Molab RTX Pro 6000."
+    },
+    {
+      "id": "W6-train-internvl3-rslora",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-smoke-internvl3-train"],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "BASE_MODEL_KEY": "internvl3_8b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 0.0001,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 4,
+        "GRAD_ACCUM": 16,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "H6 Cross-Family Backbone: Fine-tune OpenGVLab/InternVL3-8B-hf (1 epoch BF16 rsLoRA+NEFT) on 10k qa_mena_en train items for true non-Qwen vision-encoder diversity in mmBERT-MBR."
+    },
+    {
+      "id": "W6-smoke-eval-internvl3",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-train-internvl3-rslora"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "internvl3_8b",
+        "ADAPTER_FROM_JOB": "W6-train-internvl3-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 16,
+        "RUN_SCORER": true
+      },
+      "why": "H6 Eval Smoke Gate: Verify trained InternVL3-8B rsLoRA best_adapter generates cleanly in BF16 with Coverage == 1.0."
+    },
+    {
+      "id": "W6-eval-internvl3-rslora",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-smoke-eval-internvl3"],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "internvl3_8b",
+        "ADAPTER_FROM_JOB": "W6-train-internvl3-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 16,
+        "RUN_SCORER": true
+      },
+      "why": "H6 Full Dev Eval: Evaluate OpenGVLab/InternVL3-8B-hf BF16 rsLoRA on all 1,000 dev items."
+    },
+    {
+      "id": "W6-sample-internvl3-mbr",
+      "wave": "W6",
+      "worker": "w2",
+      "enabled": true,
+      "after": ["W6-eval-internvl3-rslora"],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "internvl3_8b",
+        "ADAPTER_FROM_JOB": "W6-train-internvl3-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 16,
+        "NUM_SAMPLES": 6,
+        "SAMPLE_TEMPERATURE": 0.55,
+        "SAMPLE_TOP_P": 0.9,
+        "TTA_VARIANTS": ["orig", "crop92"],
+        "RUN_SCORER": true
+      },
+      "why": "H6 Candidate Pool: Generate diverse InternVL3-8B candidates for true cross-architecture multi-VLM mmBERT-MBR."
+    },
+    {
       "id": "W5-smoke-qwen3vl32b-train",
       "wave": "W5",
       "worker": "w1",
@@ -880,6 +1020,30 @@
         "RUN_SCORER": true
       },
       "why": "H5 Grand Ensemble: 5-model cross-generation mmBERT-MBR combining Qwen3-VL-32B (3.0) + Qwen3-VL-8B (2.5) + Qwen2.5-VL-32B (2.0) + Qwen2.5-VL-7B (1.2) + E1 3B (0.6). Promote only on PASS Gate 2."
+    },
+    {
+      "id": "W5-mbr-6models-grand",
+      "wave": "W5",
+      "worker": "w1",
+      "enabled": true,
+      "after": ["W5-mbr-5models-grand"],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W4-sample-qwen3vl8b-mbr",
+          "W4b-sample-qwen3vl8b-2ep-mbr",
+          "W3-sample-qwen32b-mbr",
+          "W2-sample-qwen7b-mbr",
+          "W1-sample-e1-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [3.0, 2.5, 1.8, 2.0, 1.2, 0.6],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "H5+H4b 6-Model Grand Ensemble: Qwen3-VL-32B (3.0) + Qwen3-VL-8B s42 (2.5) + Qwen3-VL-8B s1337 (1.8) + Qwen2.5-VL-32B (2.0) + Qwen2.5-VL-7B (1.2) + E1 3B (0.6). Promote only on PASS Gate 2."
     },
     {
       "id": "W9-submit-devtest-e1",

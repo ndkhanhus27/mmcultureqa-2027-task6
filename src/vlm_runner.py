@@ -256,12 +256,15 @@ def load_vlm_and_processor(cfg: dict[str, Any]) -> tuple[Any, Any, dict[str, Any
     )
     min_pixels = int(cfg.get("MIN_PIXELS", 256 * 28 * 28))
 
-    processor = AutoProcessor.from_pretrained(
-        model_repo,
-        revision=model_rev,
-        min_pixels=min_pixels,
-        max_pixels=max_pixels,
-    )
+    try:
+        processor = AutoProcessor.from_pretrained(
+            model_repo,
+            revision=model_rev,
+            min_pixels=min_pixels,
+            max_pixels=max_pixels,
+        )
+    except TypeError:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev)
     model = AutoModelForImageTextToText.from_pretrained(
         model_repo,
         revision=model_rev,
@@ -892,7 +895,10 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     max_pixels = int(cfg.get("MAX_PIXELS", 401408))
     prompt_spec = resolve_prompt(cfg.get("PROMPT_KEY", "E1"))
 
-    processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev, max_pixels=max_pixels)
+    try:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev, max_pixels=max_pixels)
+    except TypeError:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev)
     model = AutoModelForImageTextToText.from_pretrained(
         model_repo,
         revision=model_rev,
