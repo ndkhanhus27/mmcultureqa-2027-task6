@@ -27,29 +27,30 @@ scorer:
   num_layers: 17
 
 inference_constraint:
-  mode: "orchestration_multi_vlm"
-  rule: "100% open-weight, zero-leakage multi-VLM & specialist module orchestration (SigLIP Visual-to-Wiki RAG + Gated Arabic/French OCR + Hi-Res + SimPO + Multi-VLM mmBERT-MBR). Cap at Wave 11; Global Early Stop on 3 consecutive Gate-2 failures vs 0.873162."
+  mode: "low_latency_max2_vlm"
+  rule: "Hard <= 2 VLM model cap (prefer 1 single VLM Qwen3-VL-32B with specialist routing; max 2 VLMs Qwen3-VL-32B + Qwen3-VL-8B if MBR is used; NO 4-5 model ensembles). Wave Cap W11; Global Early Stop on 3 consecutive Gate-2 failures."
 
-single_model_reference:
-  experiment_id: "W5_qwen3vl32b_hires401k_single_model"
-  source_run_greedy: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
-  source_run_hires784k: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
-  source_run_single_mbr: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
-  dev_bertscore_f1_greedy_401k: 0.866839
-  dev_bertscore_f1_greedy_784k: 0.868156
-  dev_bertscore_f1_single_mbr: 0.870343
+offline_multimodel_reference:
+  w4_mbr_4models:
+    source_run: "20261216T213353Z_W4-mbr-4models"
+    dev_bertscore_f1: 0.873162
+  w11b_mbr_orchestrated_specialists_5models:
+    source_run: "20261217T115851Z_W11b-mbr-orchestrated-specialists"
+    dev_bertscore_f1: 0.876238
+    role: "offline_ceiling_only_disabled_by_latency_cap"
 
 current_best_anchor:
-  experiment_id: "W11b_mbr_orchestrated_specialists"
-  status: "active_orchestration_anchor"
-  source_run: "20261217T115851Z_W11b-mbr-orchestrated-specialists"
-  previous_anchor_run: "20261216T213353Z_W4-mbr-4models"
+  experiment_id: "W5_qwen3vl32b_low_latency_1vlm"
+  status: "active_low_latency_anchor"
+  source_run_greedy_401k: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
+  source_run_greedy_786k: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
+  source_run_1vlm_mbr: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
   baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  dev_bertscore_f1: 0.876238
-  dev_bleu: 32.4114
-  dev_rouge_l: 0.550483
+  dev_bertscore_f1_greedy_401k: 0.866839
+  dev_bertscore_f1_greedy_786k: 0.868156
+  dev_bertscore_f1_1vlm_mbr: 0.870343
   dev_coverage: 1.0
-  notes: "PROMOTED ON PASS GATE 2 vs W4-mbr-4models (0.873162 -> 0.876238, Delta +0.003076, 95% CI [+0.001374, +0.004707], p=0.0000, +381/-296/=323). Combines Qwen3-VL-32B (401k MBR + 786k Hi-Res + W8b Gated Self-OCR) + Qwen3-VL-8B + Qwen2.5-VL-32B + Qwen2.5-VL-7B + E1 3B. Also W11a = 0.875891 (PASS Gate 2 vs 0.873162, p=0.0010). Awaiting W11c-eval (0.887314 smoke) and W11d-mbr-grand-orchestration on w1."
+  notes: "Strict Low-Latency Cap (<=2 VLMs, prefer 1 VLM Qwen3-VL-32B). 1-model greedy anchor = 0.866839 / 0.868156; 1-2 VLM MBR anchor = 0.870343 (NOT 4-model 0.873162). Running W11c (1-VLM 786k+OCR), W11e (1-VLM MBR), W11f (2-VLM 32B+8B MBR), and W9a (SimPO)."
 
 hypotheses:
   - id: H0_e3_selective_reasoning_dropped

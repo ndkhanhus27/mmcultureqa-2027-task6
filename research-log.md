@@ -108,3 +108,8 @@
 - **Pulled `W11b` (`0.876238`)**: **PROMOTED** to `current_best_anchor` (`+0.003076` vs `0.873162`, `95% CI [+0.001374, +0.004707]`, `p=0.0000`; `BLEU=32.4114`, `ROUGE-L=0.550483`, `Cov=1.0000`).
 - **Pulled `W11c-smoke`** (`N=10`): `0.887314` (`BLEU=40.92`, `ROUGE-L=0.6223`).
 - **Next**: Waiting 25 min for `W11c-eval-qwen3vl32b-ocr-wikirag-hires` and `W11d-mbr-grand-orchestration` before planning the winning `devtest` orchestration submission.
+
+
+## 2026-12-17 12:25Z — Policy Update: Strict Low-Latency Cap (`<= 2` VLM Models, Prefer `1` VLM)
+- **Constraint Switch**: Updated `research-state.yaml` to `low_latency_max2_vlm`. Disabled 4–5 model ensembles (`W11a`, `W11b`, `W11d`) in `molab/queue.json` (kept `W4-mbr-4models` `0.873162` & `W11b` `0.876238` as offline references only).
+- **Low-Latency W11 Plan**: Kept `W11c` (`1-VLM Qwen3-VL-32B 786k + Gated Self-OCR`) and `W9a` (`SimPO`), and appended `W11e-mbr-1vlm-qwen3vl32b-specialists` (`1 VLM` only vs `0.870343`) and `W11f-mbr-2vlm-qwen3-32b-8b` (`2 VLMs` `32B + 8B` vs `0.870343`).

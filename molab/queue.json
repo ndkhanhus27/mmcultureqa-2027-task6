@@ -1875,7 +1875,7 @@
       "id": "W11a-mbr-5models-with-qwen3vl32b",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "set": {
         "MODE": "eval_mbr",
@@ -1906,7 +1906,7 @@
       "id": "W11b-mbr-orchestrated-specialists",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W11a-mbr-5models-with-qwen3vl32b"
       ],
@@ -2004,7 +2004,7 @@
       "id": "W11d-mbr-grand-orchestration",
       "wave": "W11",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W11c-eval-qwen3vl32b-ocr-wikirag-hires"
       ],
@@ -2036,6 +2036,66 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 2 W11d Grand Orchestration: Full Multi-VLM + Specialist mmBERT Layer-17 MBR combining 32B MBR, W11c OCR+RAG+HiRes, W8a/W8b/W10 specialists, Q3-8B, Q2.5-32B/7B, and E1. Gate 2 vs 0.873162."
+    },
+    {
+      "id": "W11e-mbr-1vlm-qwen3vl32b-specialists",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11c-eval-qwen3vl32b-ocr-wikirag-hires"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W11c-eval-qwen3vl32b-ocr-wikirag-hires",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W8b-eval-qwen3vl32b-gated-ocr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          2.0,
+          1.5,
+          1.2
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Low-Latency W11e (1 VLM ONLY: Qwen3-VL-32B): Consolidate 32B 401k MBR + 32B W11c (786k+OCR) + 32B W8a (786k) + 32B W8b (OCR). Gate 2 vs 0.870343 (W5-mbr-qwen3vl32b-only)."
+    },
+    {
+      "id": "W11f-mbr-2vlm-qwen3-32b-8b",
+      "wave": "W11",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "W11e-mbr-1vlm-qwen3vl32b-specialists"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "W5-sample-qwen3vl32b-mbr",
+          "W11c-eval-qwen3vl32b-ocr-wikirag-hires",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W8b-eval-qwen3vl32b-gated-ocr",
+          "W4-sample-qwen3vl8b-mbr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          2.0,
+          1.5,
+          1.2,
+          2.5
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Low-Latency W11f (MAX 2 VLMs: Qwen3-VL-32B + Qwen3-VL-8B): Pair 32B specialist pool with Qwen3-VL-8B MBR candidates. Gate 2 vs 0.870343 and W11e."
     }
   ]
 }
