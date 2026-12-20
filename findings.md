@@ -133,3 +133,10 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Result**: **`0.870028` BERTScore-F1** (`P=0.875914 / R=0.865759`, **`BLEU=31.9273`**, **`ROUGE-L=0.540841`**, `mean_pred_words=23.94` vs `gold=25.17`) — **New All-Time Best 1-Pass Greedy Model** (`+0.027017` over E1 `0.843011`).
 - **Gate 2 vs `W8a` (`0.868156`)**: **PASS Gate 2** (`Delta +0.001872`, 95% CI **`[+0.000224, +0.003549]`**, **`p=0.0140`**, `P: +0.001628`, `R: +0.001941`, `+371/-354/=275`, `Harm 14.00% <= 18%`).
 - **Vs `W5-mbr-qwen3vl32b-only` (`0.870343`)**: Statistically tied with 7-candidate `401k` MBR using only 1 greedy pass (`Delta -0.000314`, `p=0.6415`, higher Recall `+0.001469`, higher BLEU `31.93` vs `31.50`, higher ROUGE-L `0.5408` vs `0.5377`). Immediately promoted to Slot #4 **`S3-W4` (`786k px` Multi-Temp 1-Model `mmBERT-MBR`)** on `w2`.
+
+
+### Sprint 3 Wave S3-W1 — `786k px` Multi-Temp + `crop92` TTA 1-Model `mmBERT-MBR` (`0.872136`, **NEW TIER-2 CHAMPION — PASS Gate 2!**)
+- **Run**: `20261220T210444Z_S3-W1-mbr-hires786k-1model` (strictly 1 checkpoint `Qwen3-VL-32B` `W5` rsLoRA @ `786k px`, 8 multi-temp `0.45`/`0.75` + `crop92` candidates + `W8a` + `W8b` `<=6.5%` gated OCR, `N=1,000` dev, `Coverage=1.0000`).
+- **Result**: **`0.872136` BERTScore-F1** (`P=0.879616 / R=0.866391`, **`BLEU=31.9949`**, **`ROUGE-L=0.543044`**, `+0.029125` over E1 `0.843011`).
+- **Gate 2 vs Previous Tier-2 Anchor `W5-mbr-qwen3vl32b-only` (`0.870343`)**: **PASS Gate 2** (`Delta +0.001793`, 95% CI **`[+0.000070, +0.003545]`**, **`p=0.0200`**, `P: +0.001570`, `R: +0.002100`, `+392/-339/=269`, `Harm 12.80% <= 18%`).
+- **Gate 2 vs `W8a` (`0.868156`)**: **PASS Gate 2** (`Delta +0.003979`, 95% CI `[+0.002700, +0.005300]`, `p=0.0000`, `Harm 4.50%`). Promoted to `current_best_anchor` in `research-state.yaml`.
