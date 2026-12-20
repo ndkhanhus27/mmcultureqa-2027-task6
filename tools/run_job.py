@@ -19,6 +19,7 @@ from src.vlm_runner import (
     run_eval_or_submit,
     run_hardware_probe,
     run_merge_adapters,
+    run_train_grpo,
     run_train_lora,
     run_train_simpo,
 )
@@ -52,7 +53,7 @@ def find_resumable_run_dir(runs_root: Path, job_id: str) -> Path | None:
     """Return the newest incomplete run directory for `job_id` that has partial checkpoint files."""
     if not runs_root.exists():
         return None
-    markers = ("raw_predictions.jsonl", "checkpoint_latest", "neg_preds.jsonl", "simpo_pairs.jsonl")
+    markers = ("raw_predictions.jsonl", "checkpoint_latest", "neg_preds.jsonl", "simpo_pairs.jsonl", "grpo_rollouts.jsonl")
     candidates = sorted(
         (p for p in runs_root.iterdir() if p.is_dir() and p.name.endswith(f"_{job_id}")),
         key=lambda p: p.name,
@@ -109,6 +110,13 @@ def execute_job(
         )
     elif mode == "train_simpo":
         manifest = run_train_simpo(cfg, out_dir)
+        manifest["job_id"] = job_id
+        manifest["why"] = job.get("why", "")
+        (out_dir / "run_manifest.json").write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+    elif mode == "train_grpo":
+        manifest = run_train_grpo(cfg, out_dir)
         manifest["job_id"] = job_id
         manifest["why"] = job.get("why", "")
         (out_dir / "run_manifest.json").write_text(

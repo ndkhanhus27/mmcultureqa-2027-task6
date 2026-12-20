@@ -736,7 +736,13 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                     for c_i, (r_v, hl_v, _) in enumerate(v_outs):
                         extra_by_idx[c_i].append((f"greedy_{v}", r_v, hl_v))
 
-                for s_idx in range(max(0, num_samples - 1)):
+                sample_temps_cfg = cfg.get("SAMPLE_TEMPERATURES")
+                sample_temps = (
+                    [float(t) for t in sample_temps_cfg]
+                    if isinstance(sample_temps_cfg, list) and len(sample_temps_cfg) > 0
+                    else [sample_temp] * max(0, num_samples - 1)
+                )
+                for s_idx, cur_temp in enumerate(sample_temps):
                     v_s = tta_variants[s_idx % len(tta_variants)]
                     s_inputs = [(m["img_path"], m["base_user_text"], v_s) for m in chunk_meta]
                     s_outs = _generate_batch(
@@ -746,11 +752,11 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                         prompt_spec["system"],
                         max_new_tokens=max_new_tokens,
                         do_sample=True,
-                        temperature=sample_temp,
+                        temperature=cur_temp,
                         top_p=sample_top_p,
                     )
                     for c_i, (r_s, hl_s, _) in enumerate(s_outs):
-                        extra_by_idx[c_i].append((f"sample{s_idx + 1}_{v_s}", r_s, hl_s))
+                        extra_by_idx[c_i].append((f"sample{s_idx + 1}_t{cur_temp:.2f}_{v_s}", r_s, hl_s))
 
                 rag_indices = [c_i for c_i, m in enumerate(chunk_meta) if m["rag_hits"]]
                 if rag_indices:
@@ -978,6 +984,44 @@ def _load_trainer_state(ckpt_dir: Path) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _select_curriculum_rows(
+    rows: list[dict[str, Any]],
+    max_n: int | None,
+    mode: str = "none",
+    seed: int = 42,
+) -> list[dict[str, Any]]:
+    """Deterministically select a train-only curriculum subset prioritizing OCR/cultural-entity questions."""
+    import random as _random
+
+    if not max_n or max_n >= len(rows):
+        return list(rows)
+    rng = _random.Random(seed)
+    if str(mode).lower() != "ocr_and_cultural":
+        idxs = list(range(len(rows)))
+        rng.shuffle(idxs)
+        return [rows[i] for i in idxs[:max_n]]
+
+    keywords = (
+        "title", "sign", "text", "written", "banner", "book", "label", "logo", "arabic", "french",
+        "landmark", "fort", "fortress", "mosque", "monument", "ruins", "historical", "significance",
+        "traditional", "cultural", "heritage", "festival", "dance", "attire", "garment", "city",
+    )
+    priority: list[dict[str, Any]] = []
+    rest: list[dict[str, Any]] = []
+    for r in rows:
+        q = str(r.get("question", "")).lower()
+        if any(k in q for k in keywords):
+            priority.append(r)
+        else:
+            rest.append(r)
+    rng.shuffle(priority)
+    rng.shuffle(rest)
+    selected = priority[:max_n]
+    if len(selected) < max_n:
+        selected.extend(rest[: max_n - len(selected)])
+    return selected
+
+
 def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     """Fine-tune an open-weight VLM with rsLoRA + NEFTune + cosine LR + crash-resilient checkpoints."""
     import random
@@ -999,6 +1043,9 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         train_rows = train_rows[: int(cfg.get("SMOKE_TRAIN_N", 16))]
         dev_rows = dev_rows[: int(cfg.get("SMOKE_N", 5))]
     else:
+        subset_n = int(cfg.get("TRAIN_SUBSET_N", 0)) or None
+        curriculum_mode = str(cfg.get("CURRICULUM_MODE", "none"))
+        train_rows = _select_curriculum_rows(train_rows, subset_n, mode=curriculum_mode, seed=seed)
         dev_eval_n = int(cfg.get("DEV_LOSS_EVAL_N", 200))
         dev_rows = dev_rows[:dev_eval_n]
 
@@ -1038,6 +1085,13 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     if resume_ckpt_dir is not None and (resume_ckpt_dir / "adapter").exists():
         print(f"[train_lora] Resuming trainable PEFT adapter from {resume_ckpt_dir / 'adapter'}", flush=True)
         model = PeftModel.from_pretrained(model, str(resume_ckpt_dir / "adapter"), is_trainable=True)
+    elif cfg.get("INIT_ADAPTER_FROM_JOB"):
+        init_job = str(cfg["INIT_ADAPTER_FROM_JOB"])
+        subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
+        rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
+        init_dir = resolve_job_artifact(init_job, rel_cands)
+        print(f"[train_lora] Continuing trainable PEFT adapter from {init_dir}", flush=True)
+        model = PeftModel.from_pretrained(model, str(init_dir), is_trainable=True)
     else:
         lora_cfg = LoraConfig(
             r=int(cfg.get("LORA_R", 32)),
@@ -1809,6 +1863,349 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
         "mdpo_visual_weight": mdpo_visual_weight,
         "optimizer_steps": step,
         "mean_simpo_loss": round(sum(losses) / max(1, len(losses)), 6) if losses else None,
+        "final_dev_loss": round(dev_loss, 6) if dev_loss is not None else None,
+        "elapsed_s": round(time.time() - t0, 2),
+        "best_adapter_dir": str(best_adapter_dir),
+        "config": cfg,
+    }
+    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return manifest
+
+
+def compute_grpo_loss(
+    group_logps: Any,
+    group_ref_logps: Any,
+    group_rewards: Any,
+    kl_beta: float = 0.04,
+):
+    """Group Relative Policy Optimization (GRPO) loss with Schulman k3 KL penalty to frozen SFT reference."""
+    if hasattr(group_logps, "detach"):
+        import torch
+
+        r = group_rewards.float()
+        adv = (r - r.mean()) / (r.std(unbiased=False) + 1e-6)
+        pg_loss = -(adv.detach() * group_logps).mean()
+        diff = (group_ref_logps.detach() - group_logps).clamp(-10.0, 10.0)
+        kl = (torch.exp(diff) - diff - 1.0).clamp(min=0.0).mean()
+        return pg_loss + float(kl_beta) * kl
+
+    # Pure-Python / NumPy fallback for CPU unit testing
+    lps = [float(x) for x in group_logps]
+    refs = [float(x) for x in group_ref_logps]
+    rews = [float(x) for x in group_rewards]
+    mean_r = sum(rews) / max(1, len(rews))
+    var_r = sum((x - mean_r) ** 2 for x in rews) / max(1, len(rews))
+    std_r = math.sqrt(var_r)
+    advs = [(x - mean_r) / (std_r + 1e-6) for x in rews]
+    pg = -sum(a * lp for a, lp in zip(advs, lps)) / max(1, len(lps))
+    kls = []
+    for ref_lp, lp in zip(refs, lps):
+        d = max(-10.0, min(10.0, ref_lp - lp))
+        kls.append(max(0.0, math.exp(d) - d - 1.0))
+    kl = sum(kls) / max(1, len(kls))
+    return pg + float(kl_beta) * kl
+
+
+def run_train_grpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """Online KL-anchored GRPO on `train` with exact mmBERT Layer-17 F1 + Precision-guard reward."""
+    import gc
+    import random
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    seed = int(cfg.get("SEED", 42))
+    random.seed(seed)
+    torch.manual_seed(seed)
+
+    media_root = Path(os.environ.get("MMCQA_MEDIA_ROOT", "/tmp/mmcqa_media"))
+    train_rows_all, data_root = ensure_split_data("train", media_root)
+    dev_rows_all, _ = ensure_split_data("dev", media_root)
+
+    run_mode = str(cfg.get("RUN_MODE", "smoke")).lower()
+    if run_mode == "smoke":
+        sample_n = int(cfg.get("SMOKE_TRAIN_N", 8))
+        dev_rows = dev_rows_all[: int(cfg.get("SMOKE_N", 5))]
+    else:
+        sample_n = int(cfg.get("GRPO_TRAIN_N", 320))
+        dev_rows = dev_rows_all[: int(cfg.get("DEV_LOSS_EVAL_N", 200))]
+
+    group_size = max(2, int(cfg.get("GRPO_GROUP_SIZE", 4)))
+    curriculum_mode = str(cfg.get("CURRICULUM_MODE", "ocr_and_cultural"))
+    pool_rows = _select_curriculum_rows(train_rows_all, sample_n, mode=curriculum_mode, seed=seed)
+
+    assets = load_hf_assets()
+    base_key = cfg.get("BASE_MODEL_KEY", "qwen3_vl_32b")
+    base_cfg = assets["base_models"].get(base_key, {})
+    model_repo = cfg.get("MODEL_NAME") or base_cfg["repo_id"]
+    model_rev = cfg.get("MODEL_REVISION") or base_cfg.get("revision")
+    precision_mode = cfg.get("PRECISION_MODE", "bf16")
+    dtype = torch.bfloat16 if precision_mode == "bf16" else torch.float16
+    max_pixels = int(cfg.get("MAX_PIXELS", 401408))
+    prompt_spec = resolve_prompt(cfg.get("PROMPT_KEY", "E1"))
+    parser_mode = str(cfg.get("PARSER_MODE") or prompt_spec.get("parser", "plain"))
+
+    try:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev, max_pixels=max_pixels)
+    except TypeError:
+        processor = AutoProcessor.from_pretrained(model_repo, revision=model_rev)
+
+    model = AutoModelForImageTextToText.from_pretrained(
+        model_repo,
+        revision=model_rev,
+        torch_dtype=dtype,
+        attn_implementation=cfg.get("ATTN_IMPL", "sdpa"),
+        device_map="auto",
+    )
+
+    init_job = cfg.get("ADAPTER_FROM_JOB")
+    if not init_job:
+        raise ValueError("train_grpo requires ADAPTER_FROM_JOB pointing to an SFT adapter.")
+    subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
+    rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
+    init_adapter_dir = resolve_job_artifact(str(init_job), rel_cands)
+
+    ckpt_latest_dir = out_dir / "checkpoint_latest"
+    resume_ckpt_dir: Path | None = None
+    if cfg.get("RESUME_CHECKPOINT_DIR"):
+        cand_ckpt = Path(str(cfg["RESUME_CHECKPOINT_DIR"]))
+        if (cand_ckpt / "adapter").exists():
+            resume_ckpt_dir = cand_ckpt
+    elif (ckpt_latest_dir / "adapter").exists():
+        resume_ckpt_dir = ckpt_latest_dir
+
+    if resume_ckpt_dir is not None:
+        print(f"[train_grpo] Resuming trainable PEFT adapter from {resume_ckpt_dir / 'adapter'}", flush=True)
+        model = PeftModel.from_pretrained(model, str(resume_ckpt_dir / "adapter"), is_trainable=True)
+    else:
+        model = PeftModel.from_pretrained(model, str(init_adapter_dir), is_trainable=True)
+
+    sync_on_ckpt = bool(cfg.get("SYNC_ON_CHECKPOINT", True)) and run_mode != "smoke"
+
+    def _sync_grpo(tag: str) -> None:
+        try:
+            from src.sync_io import sync_all
+
+            rep = sync_all(out_dir, run_name=out_dir.name)
+            print(f"[train_grpo] Sync ({tag}): {rep}", flush=True)
+        except Exception as exc:
+            print(f"[train_grpo] Sync ({tag}) warning: {exc}", flush=True)
+
+    # Phase 1: Generate G on-policy rollouts per train item (incremental, crash-resilient)
+    t0 = time.time()
+    model.eval()
+    eval_bs = max(1, int(cfg.get("EVAL_BATCH_SIZE", 8)))
+    rollout_temp = float(cfg.get("GRPO_TEMPERATURE", 0.7))
+    max_new = int(cfg.get("MAX_NEW_TOKENS", 128))
+    rollout_ckpt = out_dir / "grpo_rollouts.jsonl"
+    rollouts_by_id: dict[str, list[str]] = {}
+    if rollout_ckpt.exists():
+        for line in rollout_ckpt.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                obj = json.loads(line)
+                rollouts_by_id[str(obj["id"])] = list(obj["rollouts"])
+
+    pending_pool = [r for r in pool_rows if str(r["id"]) not in rollouts_by_id]
+    last_sync_ts = time.time()
+    sync_every_s = float(cfg.get("SYNC_EVERY_SECONDS", 600.0))
+    if pending_pool:
+        with rollout_ckpt.open("a", encoding="utf-8") as fh:
+            for b_start in range(0, len(pending_pool), eval_bs):
+                batch_rows = pending_pool[b_start : b_start + eval_bs]
+                batch_items = [
+                    (data_root / str(r["image"]), format_user_prompt(prompt_spec, str(r["question"])), "orig")
+                    for r in batch_rows
+                ]
+                per_row_rollouts: list[list[str]] = [[] for _ in batch_rows]
+                for g_idx in range(group_size):
+                    cur_t = rollout_temp if g_idx > 0 else max(0.35, rollout_temp - 0.25)
+                    outs = _generate_batch(
+                        model,
+                        processor,
+                        batch_items,
+                        prompt_spec["system"],
+                        max_new_tokens=max_new,
+                        do_sample=True,
+                        temperature=cur_t,
+                        top_p=0.95,
+                    )
+                    for r_i, (raw_txt, hit_lim, _) in enumerate(outs):
+                        parsed = parse_response(raw_txt, parser_mode=parser_mode, hit_token_limit=hit_lim)
+                        per_row_rollouts[r_i].append(parsed.answer or "Unknown.")
+                for row, r_list in zip(batch_rows, per_row_rollouts):
+                    rid = str(row["id"])
+                    rollouts_by_id[rid] = r_list
+                    fh.write(json.dumps({"id": rid, "rollouts": r_list}, ensure_ascii=False) + "\n")
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+                if sync_on_ckpt and sync_every_s > 0 and (time.time() - last_sync_ts) >= sync_every_s:
+                    _sync_grpo(f"rollouts_{len(rollouts_by_id)}")
+                    last_sync_ts = time.time()
+    print(f"[train_grpo] Ready {len(rollouts_by_id)}x{group_size} rollouts in {time.time() - t0:.1f}s", flush=True)
+
+    # Phase 2: Exact mmBERT Layer-17 F1 + Precision-guard reward scoring
+    flat_gold: list[dict[str, Any]] = []
+    flat_preds: list[dict[str, Any]] = []
+    for row in pool_rows:
+        rid = str(row["id"])
+        for g_idx, ans in enumerate(rollouts_by_id[rid]):
+            syn_id = f"{rid}__g{g_idx}"
+            flat_gold.append({"id": syn_id, "answer": str(row["answer"]).strip()})
+            flat_preds.append({"id": syn_id, "answer": ans})
+    scored = score_predictions(flat_gold, flat_preds, out_dir=out_dir / "grpo_scoring", lang="en", phase="train_grpo")
+    score_by_syn = {str(r["id"]): r for r in scored["per_sample"]}
+
+    prec_guard = float(cfg.get("GRPO_PRECISION_GUARD", 0.15))
+    min_spread = float(cfg.get("GRPO_MIN_REWARD_SPREAD", 0.008))
+    groups: list[dict[str, Any]] = []
+    for row in pool_rows:
+        rid = str(row["id"])
+        r_list = rollouts_by_id[rid]
+        rewards: list[float] = []
+        for g_idx in range(len(r_list)):
+            s = score_by_syn.get(f"{rid}__g{g_idx}", {})
+            f1 = float(s.get("BERTScore-F1", 0.0))
+            p = float(s.get("BERTScore-P", f1))
+            rec = float(s.get("BERTScore-R", f1))
+            rewards.append(f1 - prec_guard * max(0.0, rec - p))
+        if (max(rewards) - min(rewards) >= min_spread) or run_mode == "smoke":
+            groups.append(
+                {
+                    "id": rid,
+                    "image": str(row["image"]),
+                    "question": str(row["question"]),
+                    "rollouts": r_list,
+                    "rewards": rewards,
+                }
+            )
+    print(f"[train_grpo] Selected {len(groups)}/{len(pool_rows)} active groups (min_spread={min_spread}).", flush=True)
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    # Phase 2.5: Precompute frozen SFT reference log-probs once (0 extra VRAM copy)
+    device = next(model.parameters()).device
+    ref_logp_path = out_dir / "grpo_ref_logps.json"
+    if ref_logp_path.exists():
+        ref_logps_by_id: dict[str, list[float]] = json.loads(ref_logp_path.read_text(encoding="utf-8"))
+    else:
+        ref_logps_by_id = {}
+        model.eval()
+        with torch.no_grad():
+            for grp in groups:
+                img = _load_image_variant(data_root / grp["image"])
+                ref_vals = [
+                    float(_seq_avg_logp(model, processor, img, prompt_spec, grp["question"], ans, device).item())
+                    for ans in grp["rollouts"]
+                ]
+                ref_logps_by_id[grp["id"]] = ref_vals
+        ref_logp_path.write_text(json.dumps(ref_logps_by_id), encoding="utf-8")
+
+    # Phase 3: KL-anchored GRPO updates with crash-resilient checkpointing
+    model.enable_input_require_grads()
+    if bool(cfg.get("GRAD_CHECKPOINTING", True)):
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable()
+
+    kl_beta = float(cfg.get("GRPO_KL_BETA", 0.04))
+    base_lr = float(cfg.get("LEARNING_RATE", 8e-6))
+    grad_accum = max(1, int(cfg.get("GRAD_ACCUM", 8)))
+    total_steps = max(1, math.ceil(max(1, len(groups)) / grad_accum))
+    warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.1))))
+
+    optimizer = torch.optim.AdamW(
+        [p for p in model.parameters() if p.requires_grad], lr=base_lr, weight_decay=0.01
+    )
+    model.train()
+    optimizer.zero_grad()
+
+    losses: list[float] = []
+    step = 0
+    start_group_idx = 0
+    if resume_ckpt_dir is not None:
+        st_grpo = _load_trainer_state(resume_ckpt_dir)
+        if st_grpo:
+            start_group_idx = int(st_grpo.get("next_group_idx", 0))
+            step = int(st_grpo.get("step", 0))
+            if isinstance(st_grpo.get("losses"), list):
+                losses = [float(x) for x in st_grpo["losses"]]
+            opt_path = resume_ckpt_dir / "optimizer.pt"
+            if opt_path.exists():
+                optimizer.load_state_dict(torch.load(str(opt_path), map_location="cpu"))
+            print(f"[train_grpo] Restored checkpoint: next_group_idx={start_group_idx}/{len(groups)} step={step}", flush=True)
+
+    ckpt_every_steps = max(1, int(cfg.get("SAVE_CHECKPOINT_EVERY_STEPS", 10)))
+    ckpt_every_seconds = float(cfg.get("SAVE_CHECKPOINT_EVERY_SECONDS", 900.0))
+    last_ckpt_ts = time.time()
+
+    for idx, grp in enumerate(groups, 1):
+        if idx <= start_group_idx:
+            continue
+        img = _load_image_variant(data_root / grp["image"])
+        lp_list = [
+            _seq_avg_logp(model, processor, img, prompt_spec, grp["question"], ans, device)
+            for ans in grp["rollouts"]
+        ]
+        group_logps = torch.stack(lp_list)
+        group_ref = torch.tensor(ref_logps_by_id[grp["id"]], dtype=group_logps.dtype, device=device)
+        group_rew = torch.tensor(grp["rewards"], dtype=torch.float32, device=device)
+        loss_raw = compute_grpo_loss(group_logps, group_ref, group_rew, kl_beta=kl_beta)
+        loss = loss_raw / grad_accum
+        if not torch.isfinite(loss):
+            raise RuntimeError(f"Non-finite GRPO loss at group {idx}")
+        loss.backward()
+        losses.append(float(loss_raw.item()))
+        del lp_list, group_logps, group_ref, group_rew, loss_raw, loss
+
+        if idx % grad_accum == 0 or idx == len(groups):
+            cur_lr = _cosine_lr(step, total_steps, base_lr, warmup_steps)
+            for pg in optimizer.param_groups:
+                pg["lr"] = cur_lr
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+            optimizer.zero_grad()
+            step += 1
+            if step % 5 == 0 or idx == len(groups):
+                avg_l = sum(losses[-grad_accum:]) / max(1, len(losses[-grad_accum:]))
+                print(f"[train_grpo] step={step}/{total_steps} lr={cur_lr:.2e} loss={avg_l:.4f}", flush=True)
+            should_save = (step % ckpt_every_steps == 0) or (
+                ckpt_every_seconds > 0 and (time.time() - last_ckpt_ts) >= ckpt_every_seconds
+            )
+            if should_save and idx < len(groups):
+                (ckpt_latest_dir / "adapter").mkdir(parents=True, exist_ok=True)
+                model.save_pretrained(str(ckpt_latest_dir / "adapter"))
+                torch.save(optimizer.state_dict(), str(ckpt_latest_dir / "optimizer.pt"))
+                _save_trainer_state(
+                    ckpt_latest_dir,
+                    {"next_group_idx": idx, "step": step, "losses": losses},
+                )
+                last_ckpt_ts = time.time()
+                if sync_on_ckpt:
+                    _sync_grpo(f"checkpoint_step_{step}")
+
+    best_adapter_dir = out_dir / "best_adapter"
+    model.save_pretrained(str(best_adapter_dir))
+    processor.save_pretrained(str(best_adapter_dir))
+    dev_loss = _eval_dev_loss(model, processor, dev_rows, data_root, prompt_spec, device) if dev_rows else None
+
+    manifest = {
+        "run_id": out_dir.name,
+        "timestamp_utc": utc_now_iso(),
+        "mode": "train_grpo",
+        "model_repo": model_repo,
+        "init_adapter_from_job": init_job,
+        "init_adapter_dir": str(init_adapter_dir),
+        "pool_size": len(pool_rows),
+        "active_groups": len(groups),
+        "group_size": group_size,
+        "kl_beta": kl_beta,
+        "precision_guard": prec_guard,
+        "optimizer_steps": step,
+        "mean_grpo_loss": round(sum(losses) / max(1, len(losses)), 6) if losses else None,
         "final_dev_loss": round(dev_loss, 6) if dev_loss is not None else None,
         "elapsed_s": round(time.time() - t0, 2),
         "best_adapter_dir": str(best_adapter_dir),

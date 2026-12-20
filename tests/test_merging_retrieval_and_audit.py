@@ -195,3 +195,27 @@ def test_generate_batch_signature_matches_simpo_call():
     src_text = inspect.getsource(vlm_runner.run_train_simpo)
     assert "image_variant=" not in src_text
     assert 'r.get("BERTScore-F1"' in src_text
+
+
+def test_grpo_loss_and_curriculum_selector():
+    import math
+    from src.vlm_runner import _select_curriculum_rows, compute_grpo_loss
+
+    ref = [-1.0, -1.0, -1.0, -1.0]
+    rew = [0.92, 0.85, 0.80, 0.72]
+    # Assigning higher logp to high-reward rollout should yield lower GRPO loss
+    good_lp = [-0.6, -0.9, -1.1, -1.5]
+    bad_lp = [-1.5, -1.1, -0.9, -0.6]
+    l_good = compute_grpo_loss(good_lp, ref, rew, kl_beta=0.04)
+    l_bad = compute_grpo_loss(bad_lp, ref, rew, kl_beta=0.04)
+    assert math.isfinite(l_good) and math.isfinite(l_bad)
+    assert l_good < l_bad
+
+    rows = [
+        {"id": "1", "question": "What color is the car?"},
+        {"id": "2", "question": "What is the title of the Arabic book shown?"},
+        {"id": "3", "question": "What historical landmark is visible?"},
+        {"id": "4", "question": "How many apples are on the table?"},
+    ]
+    sel = _select_curriculum_rows(rows, max_n=2, mode="ocr_and_cultural", seed=42)
+    assert {r["id"] for r in sel} == {"2", "3"}

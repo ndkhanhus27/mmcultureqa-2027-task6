@@ -1,5 +1,5 @@
 {
-  "halt": true,
+  "halt": false,
   "max_session_hours": 11.2,
   "poll_interval_seconds": 30,
   "halt_if_f1_below": 0.45,
@@ -2553,7 +2553,7 @@
       "id": "W9a-v3-smoke-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
@@ -2579,7 +2579,7 @@
       "id": "W9a-v3-train-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W9a-v3-smoke-qwen3vl32b-simpo"
       ],
@@ -2610,7 +2610,7 @@
       "id": "W9a-v3-smoke-eval-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W9a-v3-train-qwen3vl32b-simpo"
       ],
@@ -2636,7 +2636,7 @@
       "id": "W9a-v3-eval-qwen3vl32b-simpo",
       "wave": "W9",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W9a-v3-smoke-eval-qwen3vl32b-simpo"
       ],
@@ -2661,7 +2661,7 @@
       "id": "W10-v3-smoke-mdpo-hires",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
@@ -2688,7 +2688,7 @@
       "id": "W10-v3-train-mdpo-hires",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-v3-smoke-mdpo-hires"
       ],
@@ -2720,7 +2720,7 @@
       "id": "W10-v3-smoke-eval-mdpo-hires",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-v3-train-mdpo-hires"
       ],
@@ -2746,7 +2746,7 @@
       "id": "W10-v3-eval-mdpo-hires",
       "wave": "W10",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-v3-smoke-eval-mdpo-hires"
       ],
@@ -2771,7 +2771,7 @@
       "id": "W12-submit-devtest-final-1pass",
       "wave": "W12",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "W10-v3-smoke-eval-mdpo-hires"
       ],
@@ -2792,6 +2792,327 @@
         "RUN_SCORER": false
       },
       "why": "Final 1-Model, 1-Unified-Pass Greedy EvalAI devtest submission (W8a champion: Qwen3-VL-32B W5 rsLoRA @ 786k px, 0% inference overhead)."
+    },
+    {
+      "id": "S3-W1-smoke-hires786k-sample",
+      "wave": "S3-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.45,
+          0.75,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W1 Smoke Gate (w1): Verify 786k px multi-temp (0.45/0.75) + crop92 TTA candidate sampling on single Qwen3-VL-32B W5 checkpoint fits safely in 96GB VRAM."
+    },
+    {
+      "id": "S3-W1-sample-hires786k-multitemp",
+      "wave": "S3-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S3-W1-smoke-hires786k-sample"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.45,
+          0.75,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W1 (w1): Generate 8 diverse 786k px candidates (greedy + crop92 + 3x T=0.45 + 3x T=0.75) from 1 single Qwen3-VL-32B checkpoint for Tier-2 mmBERT-MBR."
+    },
+    {
+      "id": "S3-W1-mbr-hires786k-1model",
+      "wave": "S3-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S3-W1-sample-hires786k-multitemp"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "S3-W1-sample-hires786k-multitemp",
+          "W8a-eval-qwen3vl32b-hires784k",
+          "W8b-eval-qwen3vl32b-gated-ocr"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5,
+          1.0
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W1 Full-Dev Eval #1 (w1): Tier-2 1-Model mmBERT-MBR combining 786k multi-temp + crop92 + <=6.5% gated OCR (all from 1 single Qwen3-VL-32B W5 checkpoint). Target: PASS Gate 2 vs W5-mbr (0.870343)."
+    },
+    {
+      "id": "S3-W2-smoke-hires-curric-sft",
+      "wave": "S3-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "SMOKE_N": 5,
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.5e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 42
+      },
+      "why": "Sprint 3 S3-W2 Smoke Gate (w2): Verify 589k px continuation rsLoRA on Qwen3-VL-32B fits inside 96GB VRAM with 0 OOM and finite loss."
+    },
+    {
+      "id": "S3-W2-train-hires-curric-sft",
+      "wave": "S3-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W2-smoke-hires-curric-sft"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "TRAIN_SUBSET_N": 2500,
+        "CURRICULUM_MODE": "ocr_and_cultural",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.5e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 16,
+        "EVAL_EVERY_STEPS": 40,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_BEST": true,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "Sprint 3 S3-W2 Train (w2): High-res (589k px) continuation SFT on 2,500 train-only OCR+cultural curriculum items to close the 262k->786k train-test resolution mismatch."
+    },
+    {
+      "id": "S3-W2-smoke-eval-hires-sft",
+      "wave": "S3-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W2-train-hires-curric-sft"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W2 Eval Smoke Gate (w2): Verify 589k-aligned Qwen3-VL-32B generates cleanly @ 786k px."
+    },
+    {
+      "id": "S3-W2-eval-hires-sft",
+      "wave": "S3-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W2-smoke-eval-hires-sft"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W2 Full-Dev Eval #2 (w2): Evaluate 589k curriculum continuation SFT @ 786k px greedy vs W8a (0.868156); if PASS Gate 2, feed into Slot #4 786k MBR."
+    },
+    {
+      "id": "S3-W3-smoke-grpo-mmbert",
+      "wave": "S3-W3",
+      "worker": "w3",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_grpo",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 8,
+        "SMOKE_N": 5,
+        "GRPO_GROUP_SIZE": 4,
+        "GRPO_TEMPERATURE": 0.7,
+        "GRPO_KL_BETA": 0.04,
+        "GRPO_PRECISION_GUARD": 0.15,
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "EVAL_BATCH_SIZE": 8,
+        "LEARNING_RATE": 8e-06,
+        "GRAD_ACCUM": 4,
+        "SEED": 42
+      },
+      "why": "Sprint 3 S3-W3 Smoke Gate (w3): Verify online KL-anchored GRPO (G=4) with exact mmBERT Layer-17 F1 + Precision-guard reward fits in 96GB VRAM with 0 OOM and finite loss."
+    },
+    {
+      "id": "S3-W3-train-grpo-mmbert",
+      "wave": "S3-W3",
+      "worker": "w3",
+      "enabled": true,
+      "after": [
+        "S3-W3-smoke-grpo-mmbert"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_grpo",
+        "RUN_MODE": "full",
+        "GRPO_TRAIN_N": 320,
+        "GRPO_GROUP_SIZE": 4,
+        "GRPO_TEMPERATURE": 0.7,
+        "GRPO_KL_BETA": 0.04,
+        "GRPO_PRECISION_GUARD": 0.15,
+        "GRPO_MIN_REWARD_SPREAD": 0.008,
+        "CURRICULUM_MODE": "ocr_and_cultural",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 401408,
+        "EVAL_BATCH_SIZE": 8,
+        "LEARNING_RATE": 8e-06,
+        "GRAD_ACCUM": 8,
+        "SAVE_CHECKPOINT_EVERY_STEPS": 10,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 42
+      },
+      "why": "Sprint 3 S3-W3 Train (w3): Online KL-anchored GRPO on 320x4 train rollouts scored by exact mmBERT Layer-17 F1 + Precision guard (fixes offline SimPO Precision collapse)."
+    },
+    {
+      "id": "S3-W3-smoke-eval-grpo",
+      "wave": "S3-W3",
+      "worker": "w3",
+      "enabled": true,
+      "after": [
+        "S3-W3-train-grpo-mmbert"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W3-train-grpo-mmbert",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W3 Eval Smoke Gate (w3): Verify GRPO Qwen3-VL-32B generates cleanly @ 786k px."
+    },
+    {
+      "id": "S3-W3-eval-grpo",
+      "wave": "S3-W3",
+      "worker": "w3",
+      "enabled": true,
+      "after": [
+        "S3-W3-smoke-eval-grpo"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W3-train-grpo-mmbert",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W3 Full-Dev Eval #3 (w3): Evaluate KL-anchored GRPO @ 786k px greedy vs W8a (0.868156); if PASS Gate 2, feed into Slot #4 786k MBR."
     }
   ]
 }
