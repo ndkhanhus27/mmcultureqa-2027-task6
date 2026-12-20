@@ -54,8 +54,8 @@ current_best_anchor:
   experiment_id: "W5_mbr_qwen3vl32b_only"
   status: "active_tier2_anchor"
   source_run: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
-  greedy_1pass_reference_run: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
-  greedy_1pass_f1: 0.868156
+  greedy_1pass_reference_run: "20261220T192258Z_S3-W2-eval-hires-sft"
+  greedy_1pass_f1: 0.870028
   legacy_baseline_run: "20261216T163525Z_W1-full-e1-anchor"
   legacy_baseline_f1: 0.843011
   dev_bertscore_f1: 0.870343

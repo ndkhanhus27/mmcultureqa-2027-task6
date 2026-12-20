@@ -126,3 +126,10 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
   - **Gate 2 vs `W8a` (`0.868156`)**: **FAIL Gate 2** (`Delta -0.002079`, 95% CI `[-0.004104, +0.000015]`, `p=0.9735`, `BERTScore-P: -0.004499`, `BERTScore-R: +0.000121`, `+381/-409/=210`, Harm `19.10%`).
   - **Ablation (`mDPO` vs `SimPO`)**: `W10-v3` beat `W9a-v3` (`+0.000605`, 95% CI `[-0.001438, +0.002753]`, `p=0.2830`, `+414/-363/=223`, Harm `17.20%`) and recovered `+0.004534` Precision over text-only SimPO, validating conditional visual grounding against blind language preference. However, both preference-tuned adapters trail the clean BF16 `rsLoRA + NEFTune` SFT checkpoint (`W8a` `0.868156`).
 - **Decision (`Global Early Stop` & Skip `W12`)**: Since both `W9a-v3` and `W10-v3` failed Gate 2 vs `0.868156`, conditional `W12` weight merging is **skipped**, and **`W8a` (`Qwen3-VL-32B-Instruct` `W5` rsLoRA @ `786k px`, pure 1-pass greedy, `0.868156`)** is locked as our final 1-model 1-pass champion for final `devtest` submission.
+
+
+### Sprint 3 Wave S3-W2 — `589k px` OCR+Cultural Curriculum Continuation SFT (`0.870028`, **PASS Gate 2** vs `W8a`!)
+- **Run**: `20261220T192258Z_S3-W2-eval-hires-sft` (`Qwen3-VL-32B` `S3-W2-train-hires-curric-sft` `best_step=80`, pure 1-pass greedy @ `786k px`, `N=1,000` dev, `Coverage=1.0000`).
+- **Result**: **`0.870028` BERTScore-F1** (`P=0.875914 / R=0.865759`, **`BLEU=31.9273`**, **`ROUGE-L=0.540841`**, `mean_pred_words=23.94` vs `gold=25.17`) — **New All-Time Best 1-Pass Greedy Model** (`+0.027017` over E1 `0.843011`).
+- **Gate 2 vs `W8a` (`0.868156`)**: **PASS Gate 2** (`Delta +0.001872`, 95% CI **`[+0.000224, +0.003549]`**, **`p=0.0140`**, `P: +0.001628`, `R: +0.001941`, `+371/-354/=275`, `Harm 14.00% <= 18%`).
+- **Vs `W5-mbr-qwen3vl32b-only` (`0.870343`)**: Statistically tied with 7-candidate `401k` MBR using only 1 greedy pass (`Delta -0.000314`, `p=0.6415`, higher Recall `+0.001469`, higher BLEU `31.93` vs `31.50`, higher ROUGE-L `0.5408` vs `0.5377`). Immediately promoted to Slot #4 **`S3-W4` (`786k px` Multi-Temp 1-Model `mmBERT-MBR`)** on `w2`.

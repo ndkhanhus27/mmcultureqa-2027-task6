@@ -3021,7 +3021,7 @@
         "GRPO_KL_BETA": 0.04,
         "GRPO_PRECISION_GUARD": 0.15,
         "BASE_MODEL_KEY": "qwen3_vl_32b",
-        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
         "MAX_PIXELS": 401408,
@@ -3052,7 +3052,7 @@
         "GRPO_MIN_REWARD_SPREAD": 0.008,
         "CURRICULUM_MODE": "ocr_and_cultural",
         "BASE_MODEL_KEY": "qwen3_vl_32b",
-        "ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
         "PROMPT_KEY": "E1",
         "PRECISION_MODE": "bf16",
         "MAX_PIXELS": 401408,
@@ -3115,6 +3115,105 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 3 S3-W3 Full-Dev Eval #3 (w3): Evaluate KL-anchored GRPO @ 786k px greedy vs W8a (0.868156); if PASS Gate 2, feed into Slot #4 786k MBR."
+    },
+    {
+      "id": "S3-W4-smoke-s3w2-sample",
+      "wave": "S3-W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": [],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.45,
+          0.75,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W4 Smoke Gate (w2): Verify 786k px multi-temp + crop92 sampling on new 0.870028 S3-W2 champion checkpoint."
+    },
+    {
+      "id": "S3-W4-sample-s3w2-hires786k-multitemp",
+      "wave": "S3-W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W4-smoke-s3w2-sample"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.45,
+          0.75,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W4 (w2): Generate 8 diverse 786k px candidates (greedy + crop92 + 3x T=0.45 + 3x T=0.75) from single S3-W2 champion checkpoint."
+    },
+    {
+      "id": "S3-W4-mbr-s3w2-hires786k-1model",
+      "wave": "S3-W4",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W4-sample-s3w2-hires786k-multitemp"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "S3-W4-sample-s3w2-hires786k-multitemp",
+          "S3-W2-eval-hires-sft"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 3 S3-W4 Full-Dev Eval #3 (w2): Tier-2 1-Model mmBERT-MBR on new 0.870028 S3-W2 checkpoint @ 786k px. Target: PASS Gate 2 vs W5-mbr (0.870343) and push toward >= 0.8745!"
     }
   ]
 }
