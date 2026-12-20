@@ -3214,6 +3214,94 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 3 S3-W4 Full-Dev Eval #3 (w2): Tier-2 1-Model mmBERT-MBR on new 0.870028 S3-W2 checkpoint @ 786k px. Target: PASS Gate 2 vs W5-mbr (0.870343) and push toward >= 0.8745!"
+    },
+    {
+      "id": "S3-FINAL-devtest-s3w2-greedy",
+      "wave": "S3-FINAL",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S3-W3-smoke-eval-grpo"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "submit_devtest",
+        "RUN_MODE": "full",
+        "SPLIT": "devtest",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": false
+      },
+      "why": "Sprint 3 Finalization (w1): Verified 1-pass greedy devtest predictions for new 0.870028 S3-W2 champion."
+    },
+    {
+      "id": "S3-FINAL-devtest-s3w2-sample",
+      "wave": "S3-FINAL",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-W4-smoke-s3w2-sample"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "devtest",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": false
+      },
+      "why": "Sprint 3 Finalization (w2): Generate 6 diverse 786k px multi-temp + crop92 devtest candidates from single S3-W2 champion checkpoint (0.872287 Tier-2 pipeline)."
+    },
+    {
+      "id": "S3-FINAL-devtest-s3w2-mbr",
+      "wave": "S3-FINAL",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S3-FINAL-devtest-s3w2-sample"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "eval_mbr",
+        "RUN_MODE": "full",
+        "SPLIT": "devtest",
+        "CANDIDATE_JOBS": [
+          "S3-FINAL-devtest-s3w2-sample"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          1.0
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": false
+      },
+      "why": "Sprint 3 Finalization (w2): GPU mmBERT Layer-17 MBR over 6-candidate 786k S3-W2 devtest pool for EvalAI submission."
     }
   ]
 }

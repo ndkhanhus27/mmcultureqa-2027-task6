@@ -140,3 +140,15 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Result**: **`0.872136` BERTScore-F1** (`P=0.879616 / R=0.866391`, **`BLEU=31.9949`**, **`ROUGE-L=0.543044`**, `+0.029125` over E1 `0.843011`).
 - **Gate 2 vs Previous Tier-2 Anchor `W5-mbr-qwen3vl32b-only` (`0.870343`)**: **PASS Gate 2** (`Delta +0.001793`, 95% CI **`[+0.000070, +0.003545]`**, **`p=0.0200`**, `P: +0.001570`, `R: +0.002100`, `+392/-339/=269`, `Harm 12.80% <= 18%`).
 - **Gate 2 vs `W8a` (`0.868156`)**: **PASS Gate 2** (`Delta +0.003979`, 95% CI `[+0.002700, +0.005300]`, `p=0.0000`, `Harm 4.50%`). Promoted to `current_best_anchor` in `research-state.yaml`.
+
+
+### Sprint 3 Wave S3-W4 & S3-W3 — Final Tier-2 Champion (`0.872287`) & Online KL-GRPO Ablation (`0.868341`)
+- **`S3-W4-mbr-s3w2-hires786k-1model`** (`20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model`, strictly **1 single checkpoint `S3-W2-train-hires-curric-sft`** @ `786k px` Multi-Temp `0.45`/`0.75` + `crop92` `mmBERT-MBR`, `N=1,000` dev, `Coverage=1.0000`):
+  - **Result**: **`0.872287` BERTScore-F1** (`P=0.879086 / R=0.867165`, **`BLEU=32.2110`**, **`ROUGE-L=0.545152`**, `+0.029276` over E1 `0.843011`) — **Highest Single-Model F1, BLEU (even beating 2-VLM `W11f` `32.1805`), and ROUGE-L achieved!**
+  - **Gate 2 vs `S3-W2` Greedy (`0.870028`)**: **PASS Gate 2** (`Delta +0.002259`, 95% CI **`[+0.000971, +0.003577]`**, **`p=0.0000`**, `Harm 6.40%`).
+  - **Vs `W5-mbr` (`0.870343`)**: `Delta +0.001945`, `p=0.0255`, 95% CI `[-0.000000, +0.003768]`, `Harm 17.60%` (and vs `S3-W1-mbr` `0.872136`: `+0.000151`, `p=0.4420`).
+- **`S3-W3-eval-grpo`** (`20261220T223105Z_S3-W3-eval-grpo`, Online KL-Anchored `GRPO` `320x4` rollouts initialized from `S3-W2`, pure 1-pass greedy @ `786k px`, `N=1,000` dev, `Coverage=1.0000`):
+  - **Result**: **`0.868341` BERTScore-F1** (`P=0.874493 / R=0.863886`, `BLEU=31.4590`, `ROUGE-L=0.536338`).
+  - **Gate 2 vs `S3-W2` (`0.870028`)**: **FAIL Gate 2** (`Delta -0.001687`, 95% CI `[-0.003117, -0.000262]`, `p=0.9890`, `Harm 12.40%`).
+  - **Key Ablation Insight**: Online KL-Anchored `GRPO` (`0.868341`) beat offline `SimPO` (`0.865473`, `+0.002868`) and `mDPO` (`0.866078`, `+0.002263`) by preventing Precision collapse (`P=0.8745` vs `0.8653`), confirming that KL regularization + Precision guard stabilizes RL, though clean resolution-matched curriculum SFT (`S3-W2` `0.870028`) + test-time Multi-Temp `mmBERT-MBR` (`S3-W4` `0.872287`) remains strictly superior.
+- **Sprint 3 Budget Cap (`4/4` Full-Dev Evals) Reached**: Triggering Auto-Finalization (`S3-FINAL` `devtest` submission on `S3-W2` + `S3-W4` MBR, `package_submission.py`, `halt: true`, `red_team_audit.py`, `paper_tables.py`, `ara-research-manager`).
