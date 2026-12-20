@@ -48,6 +48,24 @@ def load_job_spec(queue_path: Path, job_id: str) -> dict[str, Any]:
     raise KeyError(f"Job {job_id!r} not found in {queue_path}. Available: {available}")
 
 
+def find_resumable_run_dir(runs_root: Path, job_id: str) -> Path | None:
+    """Return the newest incomplete run directory for `job_id` that has partial checkpoint files."""
+    if not runs_root.exists():
+        return None
+    markers = ("raw_predictions.jsonl", "checkpoint_latest", "neg_preds.jsonl", "simpo_pairs.jsonl")
+    candidates = sorted(
+        (p for p in runs_root.iterdir() if p.is_dir() and p.name.endswith(f"_{job_id}")),
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    for cand in candidates:
+        if (cand / "run_manifest.json").exists():
+            continue
+        if any((cand / m).exists() for m in markers):
+            return cand
+    return None
+
+
 def execute_job(
     job: dict[str, Any],
     runs_root: Path = DEFAULT_RUNS,
@@ -61,8 +79,15 @@ def execute_job(
 
     job_id = str(job["id"])
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out_dir = run_dir or (runs_root / f"{stamp}_{job_id}")
+    resumed_dir = (
+        find_resumable_run_dir(runs_root, job_id)
+        if run_dir is None and bool(cfg.get("AUTO_RESUME", True))
+        else None
+    )
+    out_dir = run_dir or resumed_dir or (runs_root / f"{stamp}_{job_id}")
     out_dir.mkdir(parents=True, exist_ok=True)
+    if resumed_dir is not None:
+        print(f"[run_job] Resuming incomplete run directory for {job_id} -> {out_dir}", flush=True)
 
     mode = str(cfg.get("MODE", "eval_greedy"))
     print(f"[run_job] Starting {job_id} (mode={mode}) -> {out_dir}", flush=True)

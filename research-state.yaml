@@ -1,5 +1,5 @@
 project: SemEval-2027-Task6-MMCultureQA-Task2-EN
-updated: "2026-12-17"
+updated: "2026-12-20"
 task:
   subtask: "Task 2: Textual Visual QA"
   config: "qa_mena_en"
@@ -14,11 +14,13 @@ task:
 compute:
   primary_platform: "molab.marimo.io"
   gpu: "NVIDIA RTX Pro 6000 Blackwell (96GB VRAM)"
-  session_cap_hours: 12.0
+  workers: ["w1", "w2"]
+  session_cap_hours: 11.2
+  max_job_hours: 4.0
   idle_timeout_minutes: 90
   sync_targets:
+    - "Hugging Face Hub (ndkhanhus27/mmcqa-2027-runs)"
     - "Google Drive (GDRIVE_SYNC_DIR / RCLONE_REMOTE)"
-    - "Hugging Face Hub (HF_RESULTS_REPO)"
 
 scorer:
   official_repo_commit: "a0a45bf4f1f007b918e8238aeb41a7aac25c3d2b"
@@ -27,57 +29,101 @@ scorer:
   num_layers: 17
 
 inference_constraint:
-  mode: "strict_1model_1pass_greedy"
-  rule: "1 single Qwen3-VL-32B-Instruct checkpoint, 1 unified greedy forward pass @ 786k px, 0% inference overhead; NO RAG, NO MBR, NO 2-pass branching. Max 3 remaining full-dev runs (W9a SimPO, W10 mDPO-hires, conditional W12 merge)."
+  tier: 2
+  mode: "single_model_smart_compute"
+  rule: "Strictly 1 single open-weight VLM checkpoint loaded at inference (Qwen3-VL-32B-Instruct BF16 + 1 adapter). Permits single-model mmBERT-MBR (5-8 candidates via vLLM/sampling) or selective 2-pass OCR/RAG gated to <=15% items. Permits train-only distillation from offline multi-VLM teachers and online GRPO."
+  target_dev_bertscore_f1: 0.8745
+
+budget_and_stopping:
+  max_full_dev_evals_per_sprint: 4
+  max_sprint_wall_clock_hours: 8.0
+  smoke_gate_max_minutes: 3.0
+  smoke_gate_max_vram_gb: 88
+  per_axis_kill:
+    consecutive_gate2_fails: 2
+    max_precision_drop: -0.004
+    max_harm_rate: 0.18
+    repeated_smoke_failures: 2
+  global_stop:
+    consecutive_full_dev_fails: 3
+    min_gain_after_4h_gpu: 0.001
+    devtest_freeze_date: "2027-01-07"
+    test_freeze_window: "2027-01-10..2027-01-31"
+
+current_best_anchor:
+  experiment_id: "W5_mbr_qwen3vl32b_only"
+  status: "active_tier2_anchor"
+  source_run: "20261217T065048Z_W5-mbr-qwen3vl32b-only"
+  greedy_1pass_reference_run: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
+  greedy_1pass_f1: 0.868156
+  legacy_baseline_run: "20261216T163525Z_W1-full-e1-anchor"
+  legacy_baseline_f1: 0.843011
+  dev_bertscore_f1: 0.870343
+  dev_bleu: 31.4958
+  dev_rouge_l: 0.537657
+  dev_coverage: 1.0
+  latest_verified_submission:
+    source_run: "20261217T185954Z_W12-submit-devtest-final-1pass"
+    zip_path: "submissions/best_checkpoint/prediction.zip"
+    zip_sha256: "d38a24fa3fa9e7ddfd53299b56fa954748f4245df01cf2ca97d05c31a05050e7"
+    format_check: "format OK (1000/1000, 0 empty)"
+    red_team_audit: "4/4 PASS (97 manifests)"
 
 offline_reference_only:
-  w11c_2pass_ocr:
-    source_run: "20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires"
-    dev_bertscore_f1: 0.868662
-  w4_mbr_4models:
-    source_run: "20261216T213353Z_W4-mbr-4models"
-    dev_bertscore_f1: 0.873162
-  w11b_mbr_orchestrated_specialists_5models:
+  w11b_mbr_5models_teacher:
     source_run: "20261217T115851Z_W11b-mbr-orchestrated-specialists"
     dev_bertscore_f1: 0.876238
   w11f_mbr_2vlm_qwen3_32b_8b:
     source_run: "20261217T122715Z_W11f-mbr-2vlm-qwen3-32b-8b"
     dev_bertscore_f1: 0.873811
+  w4_mbr_4models:
+    source_run: "20261216T213353Z_W4-mbr-4models"
+    dev_bertscore_f1: 0.873162
+  w11c_2pass_ocr:
+    source_run: "20261217T120210Z_W11c-eval-qwen3vl32b-ocr-wikirag-hires"
+    dev_bertscore_f1: 0.868662
 
-current_best_anchor:
-  experiment_id: "W8a_qwen3vl32b_hires784k_1pass_greedy"
-  status: "active_1pass_greedy_anchor"
-  source_run: "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
-  previous_greedy_run: "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
-  baseline_greedy_run: "20261216T163525Z_W1-full-e1-anchor"
-  dev_bertscore_f1: 0.868156
-  dev_bleu: 31.4717
-  dev_rouge_l: 0.534468
-  dev_coverage: 1.0
-  notes: "Finalized 1-Model, 1-Unified-Pass Greedy Champion @ 786k px (0% inference overhead). Both W9a-v3 SimPO (0.865473) and W10-v3 mDPO (0.866078) failed Gate 2 vs 0.868156 -> skipped W12 merge and triggered Global Early Stop; final submit_devtest 20261217T185954Z_W12-submit-devtest-final-1pass packaged to submissions/best_checkpoint/prediction.zip (format OK, 1000/1000, SHA-256 d38a24fa3fa9e7ddfd53299b56fa954748f4245df01cf2ca97d05c31a05050e7) and red_team_audit 4/4 PASS (97 manifests)."
-
-hypotheses:
-  - id: H0_e3_selective_reasoning_dropped
-    title: "E3 selective reasoning SFT (v3 best400) vs E1"
-    status: dropped
-    notes: "Dropped per user decision; E1 (0.843533) is the sole baseline anchor."
-
-  - id: H1_mmbert_mbr_e1_sampling
-    title: "Optimize expected mmBERT-base Layer-17 BERTScore-F1 via GPU MBR over diverse E1 candidates (greedy + crop92 TTA + 5 stochastic samples)"
-    status: active
-    kill_criterion: "Promote MBR only if Paired Bootstrap 95% CI > 0 over E1 greedy (0.843533) on full dev (1,000 items)."
-
-  - id: H2_backbone_scaling_qwen7b_96gb
-    title: "Scale open-weight VLM backbone to Qwen2.5-VL-7B-Instruct BF16 rsLoRA + NEFTune on Molab RTX Pro 6000 (96GB) + MBR"
-    status: active
-    kill_criterion: "Must pass Smoke Gate (0 nonfinite, Coverage == 1.0) and beat current_best_anchor with PASS Gate 2 on full dev."
-
-  - id: H3_backbone_scaling_qwen32b_96gb
-    title: "Scale open-weight VLM backbone to Qwen2.5-VL-32B-Instruct BF16 rsLoRA + NEFTune on Molab RTX Pro 6000 (96GB)"
-    status: queued
-    kill_criterion: "Must pass 32B Smoke Gate inside 96GB VRAM and beat current_best_anchor with PASS Gate 2 on full dev."
-
-  - id: H4_multi_vlm_ensemble_mbr
-    title: "Combine diverse open-weight VLM families/scales (Qwen2.5-VL-7B, Qwen2.5-VL-32B, Qwen2.5-VL-3B E1, and second VLM family) via mmBERT-base Layer-17 MBR"
+active_hypotheses:
+  - id: S3_H1_vllm_hires786k_1model_mbr
+    title: "High-res (786k px) 1-model mmBERT-MBR on Qwen3-VL-32B (W5 rsLoRA) served via vLLM"
     status: planned
-    kill_criterion: "Promote ensemble only if Paired Bootstrap 95% CI > 0 over best single model on full dev (1,000 items)."
+    skills: ["vllm", "mmcqa-molab-sprint"]
+    kill_criterion: "Kill if Gate 2 fails vs W5-mbr (0.870343) or Harm > 18%."
+
+  - id: S3_H2_teacher_distillation_train_only
+    title: "Distill offline W11b/multi-VLM consensus teacher on train (10k, zero leakage) into 1 Qwen3-VL-32B student"
+    status: planned
+    skills: ["knowledge-distillation", "peft", "ml-training-recipes"]
+    kill_criterion: "Kill if 1-pass greedy <= 0.868156 or 1-model MBR fails Gate 2 vs active anchor."
+
+  - id: S3_H3_online_grpo_mmbert_reward
+    title: "KL-regularized online GRPO on train using exact mmBERT-base Layer-17 F1 reward"
+    status: planned
+    skills: ["grpo-rl-training", "trl-fine-tuning"]
+    kill_criterion: "Kill after 2 Gate-2 fails or if Delta BERTScore-P < -0.004 or Harm > 18%."
+
+  - id: S3_H4_selective_gated_specialist_or_merge
+    title: "<=15% gated Arabic/French OCR or visual entity RAG, or same-architecture adapter merging"
+    status: planned
+    skills: ["faiss", "clip", "model-merging"]
+    kill_criterion: "Kill immediately if Delta BERTScore-P < -0.004 or Gate 2 fails."
+
+retired_hypotheses:
+  - id: R1_e3_selective_reasoning
+    status: dropped
+    notes: "Dropped early; E1 (0.843011) kept solely as legacy baseline."
+  - id: R2_simpo_offline_text_preference
+    status: refuted
+    source_run: "20261217T175659Z_W9a-v3-eval-qwen3vl32b-simpo"
+    dev_bertscore_f1: 0.865473
+    notes: "FAIL Gate 2 vs W8a (-0.002683, Delta P -0.009033, Harm 20.6%)."
+  - id: R3_mdpo_offline_visual_preference
+    status: refuted
+    source_run: "20261217T181739Z_W10-v3-eval-mdpo-hires"
+    dev_bertscore_f1: 0.866078
+    notes: "FAIL Gate 2 vs W8a (-0.002079, Harm 19.1%), though beat text-only SimPO (+0.004534 P)."
+  - id: R4_2ep_overfit_and_isoc_merge
+    status: refuted
+    source_run: "20261217T062252Z_W6-eval-qwen3vl8b-isoc-v1"
+    dev_bertscore_f1: 0.860470
+    notes: "2-epoch Qwen3-VL-8B overfit (0.860238) degraded Iso-C merge (-0.003812 vs 8B 1-epoch 0.864283)."

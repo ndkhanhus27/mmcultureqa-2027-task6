@@ -1,0 +1,42 @@
+tree:
+  - id: N01
+    type: decision
+    title: "Baseline anchor & drop E3"
+    provenance: user
+    summary: "Locked E1 (Qwen2.5-VL-3B, 0.843011) as legacy baseline; dropped E3 selective reasoning."
+    children:
+      - id: N02
+        type: experiment
+        title: "Scale to Qwen3-VL-32B BF16 rsLoRA+NEFTune (W5 / W5b / W8a)"
+        provenance: ai-executed
+        run_ids:
+          - "20261217T033019Z_W5-eval-qwen3vl32b-rslora"
+          - "20261217T050421Z_W5b-eval-qwen3vl32b-hires401k"
+          - "20261217T102105Z_W8a-eval-qwen3vl32b-hires784k"
+        result: "0.864239 (262k) -> 0.866839 (401k) -> 0.868156 (786k greedy, packaged to prediction.zip)."
+        children:
+          - id: N03
+            type: experiment
+            title: "1-Model mmBERT-MBR on Qwen3-VL-32B (W5-mbr-qwen3vl32b-only)"
+            provenance: ai-executed
+            run_ids: ["20261217T065048Z_W5-mbr-qwen3vl32b-only"]
+            result: "0.870343 (PASS Gate 2 vs W5b +0.003504, p=0.0000, Harm 7.5%). Active Tier-2 Anchor."
+          - id: N04
+            type: experiment
+            title: "Multi-VLM Weighted mmBERT-MBR Teacher Ceiling (W11b)"
+            provenance: ai-executed
+            run_ids: ["20261217T115851Z_W11b-mbr-orchestrated-specialists"]
+            result: "0.876238 (5 VLMs, offline reference/teacher only)."
+          - id: N05
+            type: dead_end
+            title: "Offline SimPO (W9a-v3) & mDPO (W10-v3) on 1,200 train hard negatives"
+            provenance: ai-executed
+            run_ids:
+              - "20261217T175659Z_W9a-v3-eval-qwen3vl32b-simpo"
+              - "20261217T181739Z_W10-v3-eval-mdpo-hires"
+            result: "Both FAIL Gate 2 vs W8a (0.865473 / 0.866078, Harm 20.6% / 19.1%). Killed."
+          - id: N06
+            type: pivot
+            title: "Repo Reform to Orchestra AI-Research-SKILLs (17 skills) & Tier-2 Lock"
+            provenance: user
+            summary: "Installed 16 upstream skills + mmcqa-molab-sprint; locked Tier 2 (single_model_smart_compute, anchor 0.870343, target >=0.8745) with strict budget & stopping guardrails."

@@ -614,6 +614,21 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     if use_gated_ocr:
         from src.visual_rag import OCR_EXTRACTION_PROMPT, clean_ocr_text, should_trigger_ocr
 
+    sync_partial = bool(cfg.get("SYNC_PARTIAL", True)) and str(cfg.get("RUN_MODE", "full")).lower() != "smoke"
+    sync_every_items = max(1, int(cfg.get("SYNC_EVERY_ITEMS", 200)))
+    sync_every_seconds = float(cfg.get("SYNC_EVERY_SECONDS", 600.0))
+    last_sync_ts = time.time()
+    last_sync_count = len(done_by_id)
+
+    def _sync_eval_progress(tag: str) -> None:
+        try:
+            from src.sync_io import sync_all
+
+            rep = sync_all(out_dir, run_name=out_dir.name)
+            print(f"[{mode}] Partial sync ({tag}): {rep}", flush=True)
+        except Exception as exc:
+            print(f"[{mode}] Partial sync ({tag}) warning: {exc}", flush=True)
+
     with ckpt_path.open("a", encoding="utf-8") as ckpt_fh:
         for b_start in range(0, len(pending_rows), eval_batch_size):
             chunk = pending_rows[b_start : b_start + eval_batch_size]
@@ -791,11 +806,22 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                 done_by_id[rid] = record
                 ckpt_fh.write(json.dumps(record, ensure_ascii=False) + "\n")
             ckpt_fh.flush()
+            try:
+                os.fsync(ckpt_fh.fileno())
+            except OSError:
+                pass
             done_total = len(done_by_id)
             print(
                 f"[{mode}] {done_total}/{len(rows)} (batch={len(chunk)}, {time.time() - t0:.1f}s) last_id={chunk_meta[-1]['rid']}",
                 flush=True,
             )
+            if sync_partial and done_total < len(rows) and (
+                (done_total - last_sync_count) >= sync_every_items
+                or (sync_every_seconds > 0 and (time.time() - last_sync_ts) >= sync_every_seconds)
+            ):
+                _sync_eval_progress(f"items_{done_total}")
+                last_sync_ts = time.time()
+                last_sync_count = done_total
 
     ordered = [done_by_id[str(r["id"])] for r in rows]
     pred_rows = [{"id": r["id"], "answer": r["answer"]} for r in ordered]
@@ -1042,8 +1068,10 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     warmup_steps = int(round(total_steps * float(cfg.get("WARMUP_RATIO", 0.05))))
     eval_every = int(cfg.get("EVAL_EVERY_STEPS", max(1, total_steps // 4)))
     ckpt_every = int(cfg.get("SAVE_CHECKPOINT_EVERY_STEPS", eval_every))
+    ckpt_every_seconds = float(cfg.get("SAVE_CHECKPOINT_EVERY_SECONDS", 900.0))
     sync_on_best = bool(cfg.get("SYNC_ON_BEST", True))
     sync_on_ckpt = bool(cfg.get("SYNC_ON_CHECKPOINT", True))
+    last_ckpt_ts = time.time()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=base_lr, weight_decay=0.01)
 
@@ -1196,7 +1224,10 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                             if sync_on_best:
                                 _sync_progress("best_adapter")
                                 did_sync = True
-                    if ckpt_every > 0 and (step % ckpt_every == 0 or is_epoch_end):
+                    should_ckpt = (ckpt_every > 0 and (step % ckpt_every == 0 or is_epoch_end)) or (
+                        ckpt_every_seconds > 0 and (time.time() - last_ckpt_ts) >= ckpt_every_seconds
+                    )
+                    if should_ckpt:
                         (ckpt_latest_dir / "adapter").mkdir(parents=True, exist_ok=True)
                         model.save_pretrained(str(ckpt_latest_dir / "adapter"))
                         torch.save(optimizer.state_dict(), str(ckpt_latest_dir / "optimizer.pt"))
@@ -1213,6 +1244,7 @@ def run_train_lora(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                                 "order": [] if is_epoch_end else order,
                             },
                         )
+                        last_ckpt_ts = time.time()
                         if sync_on_ckpt and not did_sync:
                             _sync_progress("checkpoint_latest")
     finally:
@@ -1547,35 +1579,82 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     subdir = str(cfg.get("ADAPTER_SUBDIR") or "").strip()
     rel_cands = [subdir] if subdir else ["best_adapter", "merged_adapter", "adapter"]
     init_adapter_dir = resolve_job_artifact(str(init_job), rel_cands)
-    model = PeftModel.from_pretrained(model, str(init_adapter_dir), is_trainable=True)
 
-    # Phase 1: Generate on-policy stochastic negatives on `train`
+    ckpt_latest_dir = out_dir / "checkpoint_latest"
+    resume_ckpt_dir: Path | None = None
+    if cfg.get("RESUME_CHECKPOINT_DIR"):
+        cand_ckpt = Path(str(cfg["RESUME_CHECKPOINT_DIR"]))
+        if cand_ckpt.exists():
+            resume_ckpt_dir = cand_ckpt
+    elif (ckpt_latest_dir / "adapter").exists():
+        resume_ckpt_dir = ckpt_latest_dir
+
+    if resume_ckpt_dir is not None and (resume_ckpt_dir / "adapter").exists():
+        print(f"[train_simpo] Resuming trainable PEFT adapter from {resume_ckpt_dir / 'adapter'}", flush=True)
+        model = PeftModel.from_pretrained(model, str(resume_ckpt_dir / "adapter"), is_trainable=True)
+    else:
+        model = PeftModel.from_pretrained(model, str(init_adapter_dir), is_trainable=True)
+
+    sync_on_ckpt = bool(cfg.get("SYNC_ON_CHECKPOINT", True)) and run_mode != "smoke"
+
+    def _sync_simpo_progress(tag: str) -> None:
+        try:
+            from src.sync_io import sync_all
+
+            rep = sync_all(out_dir, run_name=out_dir.name)
+            print(f"[train_simpo] Sync ({tag}): {rep}", flush=True)
+        except Exception as exc:
+            print(f"[train_simpo] Sync ({tag}) warning: {exc}", flush=True)
+
+    # Phase 1: Generate on-policy stochastic negatives on `train` (resume-safe per batch)
     t0 = time.time()
     model.eval()
     eval_bs = max(1, int(cfg.get("EVAL_BATCH_SIZE", 24)))
     neg_temp = float(cfg.get("SIMPO_NEG_TEMPERATURE", 0.8))
     max_new = int(cfg.get("MAX_NEW_TOKENS", 128))
-    neg_preds: list[dict[str, Any]] = []
-    for b_start in range(0, len(pool_rows), eval_bs):
-        batch_rows = pool_rows[b_start : b_start + eval_bs]
-        batch_items = [
-            (data_root / str(r["image"]), format_user_prompt(prompt_spec, str(r["question"])), "orig")
-            for r in batch_rows
-        ]
-        outs = _generate_batch(
-            model,
-            processor,
-            batch_items,
-            prompt_spec["system"],
-            max_new_tokens=max_new,
-            do_sample=True,
-            temperature=neg_temp,
-            top_p=0.95,
-        )
-        for row, (raw_txt, hit_lim, _) in zip(batch_rows, outs):
-            parsed = parse_response(raw_txt, parser_mode=parser_mode, hit_token_limit=hit_lim)
-            neg_preds.append({"id": str(row["id"]), "answer": parsed.answer})
-    print(f"[train_simpo] Generated {len(neg_preds)} on-policy negatives in {time.time() - t0:.1f}s", flush=True)
+    neg_ckpt_path = out_dir / "neg_preds.jsonl"
+    neg_done_by_id: dict[str, dict[str, Any]] = {}
+    if neg_ckpt_path.exists():
+        for line in neg_ckpt_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                obj = json.loads(line)
+                neg_done_by_id[str(obj["id"])] = obj
+    pending_pool = [r for r in pool_rows if str(r["id"]) not in neg_done_by_id]
+    last_neg_sync_ts = time.time()
+    neg_sync_every_s = float(cfg.get("SYNC_EVERY_SECONDS", 600.0))
+    if pending_pool:
+        with neg_ckpt_path.open("a", encoding="utf-8") as neg_fh:
+            for b_start in range(0, len(pending_pool), eval_bs):
+                batch_rows = pending_pool[b_start : b_start + eval_bs]
+                batch_items = [
+                    (data_root / str(r["image"]), format_user_prompt(prompt_spec, str(r["question"])), "orig")
+                    for r in batch_rows
+                ]
+                outs = _generate_batch(
+                    model,
+                    processor,
+                    batch_items,
+                    prompt_spec["system"],
+                    max_new_tokens=max_new,
+                    do_sample=True,
+                    temperature=neg_temp,
+                    top_p=0.95,
+                )
+                for row, (raw_txt, hit_lim, _) in zip(batch_rows, outs):
+                    parsed = parse_response(raw_txt, parser_mode=parser_mode, hit_token_limit=hit_lim)
+                    rec = {"id": str(row["id"]), "answer": parsed.answer}
+                    neg_done_by_id[rec["id"]] = rec
+                    neg_fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                neg_fh.flush()
+                try:
+                    os.fsync(neg_fh.fileno())
+                except OSError:
+                    pass
+                if sync_on_ckpt and neg_sync_every_s > 0 and (time.time() - last_neg_sync_ts) >= neg_sync_every_s:
+                    _sync_simpo_progress(f"neg_{len(neg_done_by_id)}")
+                    last_neg_sync_ts = time.time()
+    neg_preds = [neg_done_by_id[str(r["id"])] for r in pool_rows]
+    print(f"[train_simpo] Ready {len(neg_preds)} on-policy negatives in {time.time() - t0:.1f}s (generated {len(pending_pool)} new)", flush=True)
 
     # Phase 2: Score negatives against `train` gold with exact mmBERT Layer-17 F1
     scored_neg = score_predictions(pool_rows, neg_preds, out_dir=out_dir / "neg_scoring", lang="en", phase="train_neg")
@@ -1635,7 +1714,26 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
 
     losses: list[float] = []
     step = 0
+    start_pair_idx = 0
+    if resume_ckpt_dir is not None:
+        st_simpo = _load_trainer_state(resume_ckpt_dir)
+        if st_simpo:
+            start_pair_idx = int(st_simpo.get("next_pair_idx", 0))
+            step = int(st_simpo.get("step", 0))
+            if isinstance(st_simpo.get("losses"), list):
+                losses = [float(x) for x in st_simpo["losses"]]
+            opt_path = resume_ckpt_dir / "optimizer.pt"
+            if opt_path.exists():
+                optimizer.load_state_dict(torch.load(str(opt_path), map_location="cpu"))
+            print(f"[train_simpo] Restored checkpoint: next_pair_idx={start_pair_idx}/{len(pairs)} step={step}", flush=True)
+
+    ckpt_every_steps = max(1, int(cfg.get("SAVE_CHECKPOINT_EVERY_STEPS", 15)))
+    ckpt_every_seconds = float(cfg.get("SAVE_CHECKPOINT_EVERY_SECONDS", 900.0))
+    last_simpo_ckpt_ts = time.time()
+
     for idx, pair in enumerate(pairs, 1):
+        if idx <= start_pair_idx:
+            continue
         img = _load_image_variant(data_root / pair["image"])
         lp_w = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["chosen"], device)
         lp_l = _seq_avg_logp(model, processor, img, prompt_spec, pair["question"], pair["rejected"], device)
@@ -1679,6 +1777,20 @@ def run_train_simpo(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
             if step % 10 == 0 or idx == len(pairs):
                 avg_l = sum(losses[-grad_accum:]) / max(1, len(losses[-grad_accum:]))
                 print(f"[train_simpo] step={step}/{total_steps} lr={cur_lr:.2e} loss={avg_l:.4f}", flush=True)
+            should_save = (step % ckpt_every_steps == 0) or (
+                ckpt_every_seconds > 0 and (time.time() - last_simpo_ckpt_ts) >= ckpt_every_seconds
+            )
+            if should_save and idx < len(pairs):
+                (ckpt_latest_dir / "adapter").mkdir(parents=True, exist_ok=True)
+                model.save_pretrained(str(ckpt_latest_dir / "adapter"))
+                torch.save(optimizer.state_dict(), str(ckpt_latest_dir / "optimizer.pt"))
+                _save_trainer_state(
+                    ckpt_latest_dir,
+                    {"next_pair_idx": idx, "step": step, "losses": losses},
+                )
+                last_simpo_ckpt_ts = time.time()
+                if sync_on_ckpt:
+                    _sync_simpo_progress(f"checkpoint_step_{step}")
 
     best_adapter_dir = out_dir / "best_adapter"
     model.save_pretrained(str(best_adapter_dir))

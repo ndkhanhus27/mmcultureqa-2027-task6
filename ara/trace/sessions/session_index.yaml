@@ -1,0 +1,5 @@
+sessions:
+  - id: "2026-12-20_001"
+    date: "2026-12-20"
+    summary: "Bootstrap ARA provenance directory from verified Sprint 1-2 results; installed 16 skills from Orchestra-Research/AI-Research-SKILLs; reformed repo to Tier 2 (single_model_smart_compute)."
+    provenance: user

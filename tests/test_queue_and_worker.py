@@ -208,3 +208,36 @@ def test_gdrive_mount_sync_and_review_zip(tmp_path: Path, monkeypatch) -> None:
     res = sync_to_gdrive(run_dir)
     assert res["ok"] is True
     assert (drive_root / "runs" / "20261216_test_run" / "scores.json").exists()
+
+
+def test_find_resumable_run_dir_and_partial_checkpoint_hooks(tmp_path: Path) -> None:
+    import inspect
+    from src import vlm_runner
+    from tools.run_job import find_resumable_run_dir
+
+    runs = tmp_path / "runs"
+    # Completed run must be ignored
+    done_run = runs / "20261220T010000Z_W9-eval"
+    done_run.mkdir(parents=True)
+    (done_run / "raw_predictions.jsonl").write_text('{"id":"1","answer":"a"}\n', encoding="utf-8")
+    (done_run / "run_manifest.json").write_text('{"run_id":"done"}\n', encoding="utf-8")
+    assert find_resumable_run_dir(runs, "W9-eval") is None
+
+    # Older incomplete run + newer incomplete run -> picks newest incomplete
+    inc_old = runs / "20261220T020000Z_W9-eval"
+    inc_old.mkdir(parents=True)
+    (inc_old / "raw_predictions.jsonl").write_text('{"id":"1","answer":"a"}\n', encoding="utf-8")
+
+    inc_new = runs / "20261220T030000Z_W9-eval"
+    inc_new.mkdir(parents=True)
+    (inc_new / "neg_preds.jsonl").write_text('{"id":"1","answer":"b"}\n', encoding="utf-8")
+
+    assert find_resumable_run_dir(runs, "W9-eval") == inc_new
+
+    # Verify incremental sync & checkpoint hooks exist in eval, lora, and simpo runners
+    eval_src = inspect.getsource(vlm_runner.run_eval_or_submit)
+    assert "SYNC_EVERY_ITEMS" in eval_src and "os.fsync" in eval_src
+    lora_src = inspect.getsource(vlm_runner.run_train_lora)
+    assert "SAVE_CHECKPOINT_EVERY_SECONDS" in lora_src
+    simpo_src = inspect.getsource(vlm_runner.run_train_simpo)
+    assert "neg_preds.jsonl" in simpo_src and "checkpoint_latest" in simpo_src
