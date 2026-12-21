@@ -758,6 +758,20 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                     for c_i, (r_s, hl_s, _) in enumerate(s_outs):
                         extra_by_idx[c_i].append((f"sample{s_idx + 1}_t{cur_temp:.2f}_{v_s}", r_s, hl_s))
 
+                diverse_sys_prompts = cfg.get("DIVERSE_SYSTEM_PROMPTS") or []
+                for dp_idx, dp_sys in enumerate(diverse_sys_prompts):
+                    dp_inputs = [(m["img_path"], m["base_user_text"], "orig") for m in chunk_meta]
+                    dp_outs = _generate_batch(
+                        model,
+                        processor,
+                        dp_inputs,
+                        str(dp_sys),
+                        max_new_tokens=max_new_tokens,
+                        do_sample=False,
+                    )
+                    for c_i, (r_dp, hl_dp, _) in enumerate(dp_outs):
+                        extra_by_idx[c_i].append((f"diverse_prompt_{dp_idx + 1}", r_dp, hl_dp))
+
                 rag_indices = [c_i for c_i, m in enumerate(chunk_meta) if m["rag_hits"]]
                 if rag_indices:
                     r_inputs = [
@@ -996,7 +1010,7 @@ def _select_curriculum_rows(
     if not max_n or max_n >= len(rows):
         return list(rows)
     rng = _random.Random(seed)
-    if str(mode).lower() != "ocr_and_cultural":
+    if str(mode).lower() not in {"ocr_and_cultural", "balanced_ocr_cultural"}:
         idxs = list(range(len(rows)))
         rng.shuffle(idxs)
         return [rows[i] for i in idxs[:max_n]]
@@ -1016,6 +1030,15 @@ def _select_curriculum_rows(
             rest.append(r)
     rng.shuffle(priority)
     rng.shuffle(rest)
+    if str(mode).lower() == "balanced_ocr_cultural":
+        half = max_n // 2
+        sel_p = priority[:half]
+        sel_r = rest[: max_n - len(sel_p)]
+        selected = sel_p + sel_r
+        if len(selected) < max_n:
+            selected.extend(priority[len(sel_p) : len(sel_p) + (max_n - len(selected))])
+        rng.shuffle(selected)
+        return selected[:max_n]
     selected = priority[:max_n]
     if len(selected) < max_n:
         selected.extend(rest[: max_n - len(selected)])

@@ -219,3 +219,5 @@ def test_grpo_loss_and_curriculum_selector():
     ]
     sel = _select_curriculum_rows(rows, max_n=2, mode="ocr_and_cultural", seed=42)
     assert {r["id"] for r in sel} == {"2", "3"}
+    bal = _select_curriculum_rows(rows, max_n=2, mode="balanced_ocr_cultural", seed=42)
+    assert len(bal) == 2 and len({r["id"] for r in bal} & {"2", "3"}) == 1 and len({r["id"] for r in bal} & {"1", "4"}) == 1

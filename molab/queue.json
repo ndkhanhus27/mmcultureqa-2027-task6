@@ -3302,6 +3302,293 @@
         "RUN_SCORER": false
       },
       "why": "Sprint 3 Finalization (w2): GPU mmBERT Layer-17 MBR over 6-candidate 786k S3-W2 devtest pool for EvalAI submission."
+    },
+    {
+      "id": "S4-W1-merge-soup-w5-s3w2",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "merge_adapters",
+        "MERGE_FROM_JOBS": [
+          "W5-train-qwen3vl32b-rslora",
+          "S3-W2-train-hires-curric-sft"
+        ],
+        "MERGE_METHOD": "linear",
+        "MERGE_WEIGHTS": [
+          0.5,
+          0.5
+        ]
+      },
+      "why": "Sprint 4 S4-W1 (w1): WiSE-FT Linear Model Soup (0.5*W5 + 0.5*S3-W2) in same basin to recover W5 general precision while keeping S3-W2 589k OCR/cultural gains (1 single adapter, 0% overhead)."
+    },
+    {
+      "id": "S4-W1-smoke-eval-soup",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W1-merge-soup-w5-s3w2"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W1-merge-soup-w5-s3w2",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W1 Soup Smoke Gate (w1): Verify merged W5+S3-W2 adapter generates cleanly @ 786k px."
+    },
+    {
+      "id": "S4-W1-eval-soup-greedy",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W1-smoke-eval-soup"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W1-merge-soup-w5-s3w2",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W1 Full-Dev Eval (w1): Evaluate 0.5*W5 + 0.5*S3-W2 Linear Soup in pure 1-pass greedy @ 786k px vs S3-W2 (0.870028)."
+    },
+    {
+      "id": "S4-W1-smoke-sample-diverse",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W1-eval-soup-greedy"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W1-merge-soup-w5-s3w2",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "GATED_SELF_OCR": true,
+        "OCR_MAX_PIXELS": 1048576,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "DIVERSE_SYSTEM_PROMPTS": [
+          "You are a careful Middle East & North Africa (MENA) cultural expert. Inspect all visual details, visible Arabic or French text, architecture, and attire carefully, then answer accurately and concisely in 1-2 sentences.",
+          "Answer the question directly and precisely in 1-2 factual sentences naming the exact landmark, object, or cultural activity without unnecessary speculation."
+        ],
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W1 Diverse-Prompt + 1MP Gated OCR Smoke Gate (w1): Verify 8 diverse candidates from 1 merged checkpoint fit safely in 96GB VRAM."
+    },
+    {
+      "id": "S4-W1-sample-soup-diverse",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W1-smoke-sample-diverse"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W1-merge-soup-w5-s3w2",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "GATED_SELF_OCR": true,
+        "OCR_MAX_PIXELS": 1048576,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "DIVERSE_SYSTEM_PROMPTS": [
+          "You are a careful Middle East & North Africa (MENA) cultural expert. Inspect all visual details, visible Arabic or French text, architecture, and attire carefully, then answer accurately and concisely in 1-2 sentences.",
+          "Answer the question directly and precisely in 1-2 factual sentences naming the exact landmark, object, or cultural activity without unnecessary speculation."
+        ],
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W1 (w1): Generate 8 diverse 786k candidates (1MP <=15% gated OCR + crop92 + multi-temp + 2 diverse prompts) from 1 single merged Soup checkpoint."
+    },
+    {
+      "id": "S4-W1-mbr-soup-diverse",
+      "wave": "S4-W1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W1-sample-soup-diverse"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "S4-W1-sample-soup-diverse",
+          "S4-W1-eval-soup-greedy"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W1 Full-Dev Eval (w1): Tier-2 1-Model mmBERT-MBR on Soup + Diverse Prompts + 1MP Gated OCR vs S3-W4 (0.872287)."
+    },
+    {
+      "id": "S4-W2-smoke-hires589k-bal5k",
+      "wave": "S4-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "SMOKE_N": 5,
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.2e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 101
+      },
+      "why": "Sprint 4 S4-W2 Smoke Gate (w2): Verify balanced 5,000-item 589k px continuation SFT fits safely in 96GB VRAM."
+    },
+    {
+      "id": "S4-W2-train-hires589k-bal5k",
+      "wave": "S4-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S4-W2-smoke-hires589k-bal5k"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "TRAIN_SUBSET_N": 5000,
+        "CURRICULUM_MODE": "balanced_ocr_cultural",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "W5-train-qwen3vl32b-rslora",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.2e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 16,
+        "EVAL_EVERY_STEPS": 60,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_BEST": true,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 101
+      },
+      "why": "Sprint 4 S4-W2 Train (w2): Balanced 5,000-item (50% OCR/cultural + 50% general) 589k px continuation SFT to gain high-res OCR/cultural strength without forgetting general scenes."
+    },
+    {
+      "id": "S4-W2-smoke-eval-bal5k",
+      "wave": "S4-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S4-W2-train-hires589k-bal5k"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W2-train-hires589k-bal5k",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W2 Eval Smoke Gate (w2): Verify balanced 5k 589k-aligned Qwen3-VL-32B generates cleanly @ 786k px."
+    },
+    {
+      "id": "S4-W2-eval-bal5k-greedy",
+      "wave": "S4-W2",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S4-W2-smoke-eval-bal5k"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W2-train-hires589k-bal5k",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W2 Full-Dev Eval (w2): Evaluate balanced 5k 589k SFT in pure 1-pass greedy @ 786k px vs S3-W2 (0.870028)."
     }
   ]
 }
