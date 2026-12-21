@@ -255,6 +255,10 @@ def run_worker_loop(
             save_state(state_path, state)
             log_event(events_path, "HALT", state["halt"])
             break
+        elif str(state.get("halt") or "").startswith("Remote halt requested via molab/queue.json"):
+            state["halt"] = None
+            save_state(state_path, state)
+            log_event(events_path, "RESUME", "Cleared previous remote halt state (`halt: false`).")
 
         if state.get("halt"):
             log_event(events_path, "HALT", str(state["halt"]))
