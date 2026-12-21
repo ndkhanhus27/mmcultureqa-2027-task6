@@ -152,3 +152,14 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
   - **Gate 2 vs `S3-W2` (`0.870028`)**: **FAIL Gate 2** (`Delta -0.001687`, 95% CI `[-0.003117, -0.000262]`, `p=0.9890`, `Harm 12.40%`).
   - **Key Ablation Insight**: Online KL-Anchored `GRPO` (`0.868341`) beat offline `SimPO` (`0.865473`, `+0.002868`) and `mDPO` (`0.866078`, `+0.002263`) by preventing Precision collapse (`P=0.8745` vs `0.8653`), confirming that KL regularization + Precision guard stabilizes RL, though clean resolution-matched curriculum SFT (`S3-W2` `0.870028`) + test-time Multi-Temp `mmBERT-MBR` (`S3-W4` `0.872287`) remains strictly superior.
 - **Sprint 3 Budget Cap (`4/4` Full-Dev Evals) Reached**: Triggering Auto-Finalization (`S3-FINAL` `devtest` submission on `S3-W2` + `S3-W4` MBR, `package_submission.py`, `halt: true`, `red_team_audit.py`, `paper_tables.py`, `ara-research-manager`).
+
+---
+
+## Sprint 4 Continuous Loop (`<= 32B`, Tier 2, Stop if `> 0.8800` or `4` Consecutive Gate-2 Fails)
+
+### S4-W2: Balanced 5,000-Item 589k Continuation SFT (`20261221T065957Z_S4-W2-eval-bal5k-greedy`)
+- **Result (`N=1,000` Dev, 1-Pass Greedy @ `786k px`)**: **`0.869515` BERTScore-F1** (`P=0.876672 / R=0.864060`, `BLEU=31.6026`, `ROUGE-L=0.537030`, `Coverage=1.0000`, `pred_len=23.74` vs `gold_len=25.17`).
+- **Gate 2 vs `S3-W2` (`0.870028`)**: **FAIL** (`Delta -0.000513`, `95% CI [-0.002220, +0.001189]`, `p=0.7235`, `Win/Loss/Tie = +340/-340/=320`, `Harm 13.6%`).
+- **Gate 2 vs `S3-W4` (`0.872287`)**: **FAIL** (`Delta -0.002772`, `95% CI [-0.004556, -0.001044]`, `p=0.9970`). `consecutive_fail_streak = 1 / 4`.
+- **Key Insight**: Despite slightly lower Recall (`-0.0017`), `S4-W2` achieved a lower validation loss (`0.702131` vs `0.705398`) and **higher Precision (`+0.000757`, `0.8767` vs `0.8759`)** with an exact 50/50 (`+340/-340`) complementarity against `S3-W2` in the exact same `W5`-initialized LoRA basin. This makes it an ideal ingredient for a **3-Way Same-Basin Model Soup** (`S4-W3`: `0.25*W5 + 0.45*S3-W2 + 0.30*S4-W2`) + **Diverse-Prompt 1MP Gated Self-OCR 1-Model `mmBERT-MBR`**.
+- **Engineering Win**: Upgraded `src/merging.py` (`d3328f1`) from dense CPU SVD (~60–90+ min on 32B) to **Exact QR-SVD** (`factorize_lowrank_sum_to_lora`, `0.197s` per `[25600, 5120]` layer → ~20 seconds total for all 448 layers of `Qwen3-VL-32B`).

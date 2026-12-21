@@ -1,5 +1,17 @@
 project: SemEval-2027-Task6-MMCultureQA-Task2-EN
-updated: "2026-12-20"
+updated: "2026-12-21"
+sprint4_loop:
+  anchor_run: "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
+  anchor_f1: 0.872287
+  target_stop_f1: 0.8800
+  max_consecutive_fails: 4
+  consecutive_fail_streak: 1
+  completed_full_dev_runs:
+    - id: "S4-W2-eval-bal5k-greedy"
+      run: "20261221T065957Z_S4-W2-eval-bal5k-greedy"
+      f1: 0.869515
+      gate2_vs_anchor: "FAIL"
+      notes: "Higher Precision (+0.000757 vs S3-W2) and +340/-340 complementary in same W5 basin; merged into S4-W3 3-Way Soup."
 task:
   subtask: "Task 2: Textual Visual QA"
   config: "qa_mena_en"
