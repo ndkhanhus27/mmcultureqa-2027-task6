@@ -163,3 +163,15 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Gate 2 vs `S3-W4` (`0.872287`)**: **FAIL** (`Delta -0.002772`, `95% CI [-0.004556, -0.001044]`, `p=0.9970`). `consecutive_fail_streak = 1 / 4`.
 - **Key Insight**: Despite slightly lower Recall (`-0.0017`), `S4-W2` achieved a lower validation loss (`0.702131` vs `0.705398`) and **higher Precision (`+0.000757`, `0.8767` vs `0.8759`)** with an exact 50/50 (`+340/-340`) complementarity against `S3-W2` in the exact same `W5`-initialized LoRA basin. This makes it an ideal ingredient for a **3-Way Same-Basin Model Soup** (`S4-W3`: `0.25*W5 + 0.45*S3-W2 + 0.30*S4-W2`) + **Diverse-Prompt 1MP Gated Self-OCR 1-Model `mmBERT-MBR`**.
 - **Engineering Win**: Upgraded `src/merging.py` (`d3328f1`) from dense CPU SVD (~60–90+ min on 32B) to **Exact QR-SVD** (`factorize_lowrank_sum_to_lora`, `0.197s` per `[25600, 5120]` layer → ~20 seconds total for all 448 layers of `Qwen3-VL-32B`).
+
+### S4-W3 (Greedy): 3-Way Same-Basin Linear Model Soup (`20261221T073106Z_S4-W3-eval-3way-greedy`)
+- **Result (`N=1,000` Dev, 1-Pass Greedy @ `786k px`)**: **`0.869487` BERTScore-F1** (`P=0.875513 / R=0.865127`, `BLEU=31.8907`, `ROUGE-L=0.538940`, `Coverage=1.0000`, `pred_len=23.96` vs `25.17`).
+- **Gate 2 vs `S3-W2` (`0.870028`)**: **FAIL** (`Delta -0.000541`, `95% CI [-0.001798, +0.000674]`, `p=0.8205`, `Win/Loss/Tie = +235/-239/=526`, `Harm 7.9%`).
+- **Gate 2 vs `S3-W4` (`0.872287`)**: **FAIL** (`Delta -0.002800`). `consecutive_fail_streak = 2 / 4`.
+- **Next Running**: `S4-W3-sample-3way-diverse` → `S4-W3-mbr-3way-diverse` (8 diverse candidates: `greedy + crop92 + 4x multi-temp + 2 MENA/Precision prompts + 1MP <=15% Gated Self-OCR`) on `w2`, and `S4-W4-train-hires786k-sft` (native `786k px` SFT from `S3-W2`) on `w1`.
+
+### S4-W4 (Greedy): Native `786k px` Resolution-Matched Continuation SFT (`20261221T085855Z_S4-W4-eval-hires786k-greedy`)
+- **Result (`N=1,000` Dev, Pure 1-Pass Greedy @ `786k px`)**: **`0.870223` BERTScore-F1** (`P=0.874974 / R=0.867109`, **`BLEU=32.0860`**, **`ROUGE-L=0.541307`**, `Coverage=1.0000`, `pred_len=24.19` vs `25.17`) — **NEW ALL-TIME BEST 1-PASS GREEDY SCORE** (beating `S3-W2` `0.870028` across F1, Recall `+0.001349`, BLEU `+0.16`, and ROUGE-L `+0.00047`!).
+- **Gate 2 vs `S3-W2` (`0.870028`)**: `Delta +0.000194`, `95% CI [-0.001136, +0.001420]`, `Harm 8.2%`.
+- **Gate 2 vs Anchor `S3-W4` (`0.872287`)**: **FAIL** (1-pass vs 6-cand MBR). `consecutive_fail_streak = 3 / 4`.
+- **Key Insight & Immediate Action**: `S4-W4` matches `S3-W4` MBR's Recall (`0.8671` vs `0.8672`) in a single greedy pass; its only gap is Precision (`0.8750` vs `0.8791`), which 1-model `mmBERT-MBR` directly boosts. Immediately launched **`S4-W4-sample-hires786k-mbr` → `S4-W4-mbr-hires786k-1model`** on `w1` in parallel with `S4-W3-mbr-3way-diverse` on `w2`.

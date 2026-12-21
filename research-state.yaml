@@ -5,13 +5,23 @@ sprint4_loop:
   anchor_f1: 0.872287
   target_stop_f1: 0.8800
   max_consecutive_fails: 4
-  consecutive_fail_streak: 1
+  consecutive_fail_streak: 3
   completed_full_dev_runs:
     - id: "S4-W2-eval-bal5k-greedy"
       run: "20261221T065957Z_S4-W2-eval-bal5k-greedy"
       f1: 0.869515
       gate2_vs_anchor: "FAIL"
       notes: "Higher Precision (+0.000757 vs S3-W2) and +340/-340 complementary in same W5 basin; merged into S4-W3 3-Way Soup."
+    - id: "S4-W3-eval-3way-greedy"
+      run: "20261221T073106Z_S4-W3-eval-3way-greedy"
+      f1: 0.869487
+      gate2_vs_anchor: "FAIL"
+      notes: "3-Way Linear Soup (0.25*W5 + 0.45*S3-W2 + 0.30*S4-W2) greedy; very low harm (7.9%) vs S3-W2; Diverse 1MP OCR MBR running on w2."
+    - id: "S4-W4-eval-hires786k-greedy"
+      run: "20261221T085855Z_S4-W4-eval-hires786k-greedy"
+      f1: 0.870223
+      gate2_vs_anchor: "FAIL"
+      notes: "NEW ALL-TIME BEST 1-pass greedy (0.870223, BLEU 32.09, ROUGE-L 0.5413, Recall 0.8671); launching 1-model Diverse MBR on w1."
 task:
   subtask: "Task 2: Textual Visual QA"
   config: "qa_mena_en"

@@ -3880,6 +3880,109 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 4 S4-W4 Full-Dev Eval (w1): Pure 1-pass greedy @ 786k px of 786k-native SFT vs S3-W2 (0.870028)."
+    },
+    {
+      "id": "S4-W4-smoke-sample-mbr",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-eval-hires786k-greedy"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "DIVERSE_SYSTEM_PROMPTS": [
+          "Answer the question directly and precisely in 1-2 factual sentences naming the exact landmark, object, or cultural activity without unnecessary speculation."
+        ],
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W4 MBR Smoke Gate (w1): Verify 7 diverse candidates from native-786k S4-W4 (0.870223 greedy) fit safely in 96GB VRAM."
+    },
+    {
+      "id": "S4-W4-sample-hires786k-mbr",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-smoke-sample-mbr"
+      ],
+      "set": {
+        "MODE": "sample_candidates",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "TTA_VARIANTS": [
+          "orig",
+          "crop92"
+        ],
+        "SAMPLE_TEMPERATURES": [
+          0.45,
+          0.45,
+          0.75,
+          0.75
+        ],
+        "SAMPLE_TOP_P": 0.92,
+        "DIVERSE_SYSTEM_PROMPTS": [
+          "Answer the question directly and precisely in 1-2 factual sentences naming the exact landmark, object, or cultural activity without unnecessary speculation."
+        ],
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W4 (w1): Generate 7 diverse 786k candidates (orig + crop92 + 4x multi-temp + precision system prompt) from 1 single native-786k checkpoint S4-W4."
+    },
+    {
+      "id": "S4-W4-mbr-hires786k-1model",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-sample-hires786k-mbr"
+      ],
+      "set": {
+        "MODE": "eval_mbr",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "CANDIDATE_JOBS": [
+          "S4-W4-sample-hires786k-mbr",
+          "S4-W4-eval-hires786k-greedy"
+        ],
+        "CANDIDATE_WEIGHTS": [
+          3.0,
+          1.5
+        ],
+        "MBR_BETA": 1.0,
+        "MBR_BATCH_SIZE": 256,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W4 Full-Dev Eval (w1): Tier-2 1-Model mmBERT-MBR on native-786k S4-W4 (0.870223 greedy) vs S3-W4 (0.872287)."
     }
   ]
 }
