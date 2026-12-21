@@ -72,6 +72,12 @@
       "default_precision": "bf16",
       "notes": "Flagship 32B dense Qwen3-VL open-weight model (~65GB BF16); fits on Molab RTX Pro 6000 (96GB) with grad checkpointing + rsLoRA."
     },
+    "qwen3_vl_32b_thinking": {
+      "repo_id": "Qwen/Qwen3-VL-32B-Thinking",
+      "revision": "7edd10ffd1196091948fb245ff63e406ccb2d4d1",
+      "default_precision": "bf16",
+      "notes": "RL-trained 32B multimodal Thinking backbone (<=32B cap, open-weight) for deliberate visual-cultural reasoning."
+    },
     "internvl3_8b": {
       "repo_id": "OpenGVLab/InternVL3-8B-hf",
       "revision": null,

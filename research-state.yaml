@@ -1,5 +1,23 @@
 project: SemEval-2027-Task6-MMCultureQA-Task2-EN
 updated: "2026-12-21"
+sprint5_anti_grinding_policy:
+  active: true
+  anchor_tier2_run: "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
+  anchor_tier2_f1: 0.872287
+  anchor_1pass_run: "20261221T085855Z_S4-W4-eval-hires786k-greedy"
+  anchor_1pass_f1: 0.870223
+  meaningful_gain_delta_f1: 0.0015
+  target_stop_f1: 0.8780
+  max_consecutive_no_meaningful_gain: 3
+  consecutive_no_meaningful_gain: 0
+  max_rounds: 3
+  current_round: 1
+  max_full_dev_evals: 6
+  full_dev_evals_used: 0
+  round1_axes:
+    w1_axis_a: "S5-A1: RL-pretrained Qwen3-VL-32B-Thinking backbone (<=32B, pinned 7edd10f) targeting Worst-50 MENA cultural/landmark reasoning errors"
+    w2_axis_b: "S5-B1: Training-Free Active Visual Search & Dual-View Evidence Zoom (V*-Zoom; CVPR 2024 V* / CVPR 2026 CropVLM) targeting Worst-50 small Arabic/French text & fine details"
+
 sprint4_loop:
   anchor_run: "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
   anchor_f1: 0.872287

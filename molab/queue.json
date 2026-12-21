@@ -3751,7 +3751,7 @@
       "id": "S4-W3-mbr-3way-diverse",
       "wave": "S4-W3",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W3-sample-3way-diverse"
       ],
@@ -3771,7 +3771,7 @@
         "MBR_BATCH_SIZE": 256,
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W3 Full-Dev Eval (w2): Tier-2 1-Model mmBERT-MBR on 3-Way Soup + Diverse Prompts + 1MP Gated OCR vs S3-W4 (0.872287)."
+      "why": "Disabled per Sprint 5 Anti-Grinding override (do not start unstarted S4 MBR jobs)."
     },
     {
       "id": "S4-W4-smoke-hires786k-sft",
@@ -3962,7 +3962,7 @@
       "id": "S4-W4-mbr-hires786k-1model",
       "wave": "S4-W4",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W4-sample-hires786k-mbr"
       ],
@@ -3982,7 +3982,172 @@
         "MBR_BATCH_SIZE": 256,
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W4 Full-Dev Eval (w1): Tier-2 1-Model mmBERT-MBR on native-786k S4-W4 (0.870223 greedy) vs S3-W4 (0.872287)."
+      "why": "Disabled per Sprint 5 Anti-Grinding override (do not start unstarted S4 MBR jobs)."
+    },
+    {
+      "id": "S5-A1-smoke-thinking-sft",
+      "wave": "S5-A1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "SMOKE_N": 5,
+        "BASE_MODEL_KEY": "qwen3_vl_32b_thinking",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.5e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 501
+      },
+      "why": "Sprint 5 Round 1 Axis A Smoke Gate (w1): Verify RL-pretrained Qwen3-VL-32B-Thinking (<=32B, pinned 7edd10f) rsLoRA fits safely in 96GB VRAM."
+    },
+    {
+      "id": "S5-A1-train-thinking-sft",
+      "wave": "S5-A1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S5-A1-smoke-thinking-sft"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "TRAIN_SUBSET_N": 4000,
+        "CURRICULUM_MODE": "balanced_ocr_cultural",
+        "BASE_MODEL_KEY": "qwen3_vl_32b_thinking",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 1.5e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 16,
+        "EVAL_EVERY_STEPS": 50,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_BEST": true,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 501
+      },
+      "why": "Sprint 5 Round 1 Axis A (w1): Adapt distinct RL-trained Qwen3-VL-32B-Thinking backbone (<=32B) to target Worst-50 MENA landmark & cultural reasoning errors (0% inference overhead)."
+    },
+    {
+      "id": "S5-A1-smoke-eval-thinking",
+      "wave": "S5-A1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S5-A1-train-thinking-sft"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b_thinking",
+        "ADAPTER_FROM_JOB": "S5-A1-train-thinking-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 1 Axis A Eval Smoke Gate (w1): Verify Qwen3-VL-32B-Thinking + <think> stripping generates cleanly with Coverage=1.0."
+    },
+    {
+      "id": "S5-A1-eval-thinking",
+      "wave": "S5-A1",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S5-A1-smoke-eval-thinking"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b_thinking",
+        "ADAPTER_FROM_JOB": "S5-A1-train-thinking-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 1 Axis A Full-Dev Eval #1 (w1): Evaluate Qwen3-VL-32B-Thinking backbone on 1,000 dev items vs active anchor (Meaningful Gain >= +0.0015 & PASS Gate 2)."
+    },
+    {
+      "id": "S5-B1-smoke-visual-zoom",
+      "wave": "S5-B1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 20,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "ACTIVE_VISUAL_ZOOM": true,
+        "ZOOM_MAX_PIXELS_PER_VIEW": 524288,
+        "ZOOM_PAD_RATIO": 0.12,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 1 Axis B Smoke Gate (w2): Verify V*-Zoom (CVPR 2024 V* / CVPR 2026 CropVLM) gated bbox localization + dual-view [global, crop] answering on 20 dev items."
+    },
+    {
+      "id": "S5-B1-eval-visual-zoom",
+      "wave": "S5-B1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S5-B1-smoke-visual-zoom"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "ACTIVE_VISUAL_ZOOM": true,
+        "ZOOM_MAX_PIXELS_PER_VIEW": 524288,
+        "ZOOM_PAD_RATIO": 0.12,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 1 Axis B Full-Dev Eval #2 (w2): Training-Free Active Visual Search & Dual-View Evidence Zoom (V*-Zoom) on 1 single VLM checkpoint targeting Worst-50 small Arabic/French text & fine details."
     }
   ]
 }

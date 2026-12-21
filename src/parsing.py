@@ -11,7 +11,9 @@ _ANS_CLOSED_RE = re.compile(r"<answer>(.*?)</answer>", re.IGNORECASE | re.DOTALL
 _ANS_OPEN_RE = re.compile(r"<answer>(.*)$", re.IGNORECASE | re.DOTALL)
 _REASON_CLOSED_RE = re.compile(r"<reasoning>(.*?)</reasoning>", re.IGNORECASE | re.DOTALL)
 _REASON_OPEN_RE = re.compile(r"<reasoning>(.*)$", re.IGNORECASE | re.DOTALL)
-_TAG_STRIP_RE = re.compile(r"</?(?:reasoning|answer)>", re.IGNORECASE)
+_THINK_CLOSED_RE = re.compile(r"<think>(.*?)</think>", re.IGNORECASE | re.DOTALL)
+_THINK_OPEN_RE = re.compile(r"<think>(.*)$", re.IGNORECASE | re.DOTALL)
+_TAG_STRIP_RE = re.compile(r"</?(?:reasoning|answer|think)>", re.IGNORECASE)
 
 
 @dataclass
@@ -31,7 +33,33 @@ def clean_answer(text: str | None) -> str:
 
 
 def parse_plain_response(raw_text: str | None, hit_token_limit: bool = False) -> ParseResult:
-    ans = clean_answer(raw_text)
+    raw = (raw_text or "").strip()
+    if not raw:
+        return ParseResult(answer="", reasoning="", status="empty", hit_token_limit=hit_token_limit)
+
+    think_matches = _THINK_CLOSED_RE.findall(raw)
+    if think_matches:
+        reasoning = clean_answer("\n".join(think_matches))
+        remainder = _THINK_CLOSED_RE.sub("", raw).strip()
+        ans = clean_answer(_TAG_STRIP_RE.sub("", remainder))
+        status = "ok_think_stripped" if ans else "empty_after_think"
+        return ParseResult(answer=ans, reasoning=reasoning, status=status, hit_token_limit=hit_token_limit)
+
+    if "</think>" in raw.lower():
+        parts = re.split(r"</think>", raw, flags=re.IGNORECASE)
+        reasoning = clean_answer(_TAG_STRIP_RE.sub("", parts[0]))
+        ans = clean_answer(_TAG_STRIP_RE.sub("", parts[-1]))
+        status = "ok_think_stripped" if ans else "empty_after_think"
+        return ParseResult(answer=ans, reasoning=reasoning, status=status, hit_token_limit=hit_token_limit)
+
+    open_think = _THINK_OPEN_RE.search(raw)
+    if open_think:
+        reasoning = clean_answer(open_think.group(1))
+        ans = clean_answer(_TAG_STRIP_RE.sub("", raw[: open_think.start()]))
+        status = "unclosed_think" if not ans else "ok_plain"
+        return ParseResult(answer=ans, reasoning=reasoning, status=status, hit_token_limit=hit_token_limit)
+
+    ans = clean_answer(raw)
     status = "ok_plain" if ans else "empty"
     return ParseResult(answer=ans, reasoning="", status=status, hit_token_limit=hit_token_limit)
 

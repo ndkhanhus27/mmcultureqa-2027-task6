@@ -395,6 +395,51 @@ def _generate_one(
     return raw_text, hit_limit, n_new
 
 
+def _generate_dual_view_single(
+    model: Any,
+    processor: Any,
+    images: list[Any],
+    system_prompt: str,
+    user_text: str,
+    max_new_tokens: int,
+    do_sample: bool = False,
+    temperature: float = 0.6,
+    top_p: float = 0.9,
+) -> tuple[str, bool, int]:
+    """Single-item dual-view generation over [global_image, zoomed_evidence_crop] (V*-Zoom)."""
+    import torch
+
+    content: list[dict[str, Any]] = [{"type": "image", "image": im} for im in images]
+    content.append({"type": "text", "text": user_text})
+    messages = [
+        {"role": "system", "content": [{"type": "text", "text": system_prompt}]},
+        {"role": "user", "content": content},
+    ]
+    prompt_text = processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    inputs = processor(text=[prompt_text], images=images, padding=True, return_tensors="pt")
+    device = next(model.parameters()).device
+    inputs = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in inputs.items()}
+
+    gen_kwargs: dict[str, Any] = {
+        "max_new_tokens": max_new_tokens,
+        "do_sample": do_sample,
+        "use_cache": True,
+    }
+    if do_sample:
+        gen_kwargs["temperature"] = temperature
+        gen_kwargs["top_p"] = top_p
+
+    with torch.inference_mode():
+        output_ids = model.generate(**inputs, **gen_kwargs)
+
+    prompt_len = int(inputs["input_ids"].shape[1])
+    new_ids = output_ids[0][prompt_len:]
+    n_new = int(new_ids.shape[0])
+    hit_limit = n_new >= max_new_tokens
+    raw_text = processor.tokenizer.decode(new_ids, skip_special_tokens=True)
+    return raw_text, hit_limit, n_new
+
+
 def _generate_batch(
     model: Any,
     processor: Any,
@@ -614,6 +659,22 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     if use_gated_ocr:
         from src.visual_rag import OCR_EXTRACTION_PROMPT, clean_ocr_text, should_trigger_ocr
 
+    use_active_zoom = bool(cfg.get("ACTIVE_VISUAL_ZOOM", False))
+    zoom_max_pixels_per_view = int(cfg.get("ZOOM_MAX_PIXELS_PER_VIEW", 524288))
+    zoom_pad_ratio = float(cfg.get("ZOOM_PAD_RATIO", 0.12))
+    zoom_triggered_count = 0
+    zoom_applied_count = 0
+    zoom_samples_log: list[dict[str, Any]] = []
+    if use_active_zoom:
+        from src.visual_zoom import (
+            ZOOM_GROUNDING_SYSTEM_PROMPT,
+            build_dual_view_user_prompt,
+            build_zoom_grounding_prompt,
+            crop_evidence_region,
+            parse_normalized_bbox,
+            should_trigger_visual_zoom,
+        )
+
     sync_partial = bool(cfg.get("SYNC_PARTIAL", True)) and str(cfg.get("RUN_MODE", "full")).lower() != "smoke"
     sync_every_items = max(1, int(cfg.get("SYNC_EVERY_ITEMS", 200)))
     sync_every_seconds = float(cfg.get("SYNC_EVERY_SECONDS", 600.0))
@@ -709,6 +770,37 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                     }
                 )
 
+            # Optional V*-Zoom Active Visual Search & Dual-View Evidence Zoom (1 single VLM)
+            zoom_bbox_by_rid: dict[str, tuple[int, int, int, int]] = {}
+            if use_active_zoom:
+                zoom_indices: list[int] = []
+                zoom_ground_inputs: list[tuple[Path, str, str]] = []
+                for c_i, row in enumerate(chunk):
+                    q_str = str(row["question"])
+                    if should_trigger_visual_zoom(q_str):
+                        zoom_triggered_count += 1
+                        zoom_indices.append(c_i)
+                        zoom_ground_inputs.append(
+                            (data_root / str(row["image"]), build_zoom_grounding_prompt(q_str), "orig")
+                        )
+                if zoom_ground_inputs:
+                    ground_outs = _generate_batch(
+                        model,
+                        processor,
+                        zoom_ground_inputs,
+                        ZOOM_GROUNDING_SYSTEM_PROMPT,
+                        max_new_tokens=32,
+                        do_sample=False,
+                    )
+                    for c_i, (raw_bbox, _, _) in zip(zoom_indices, ground_outs):
+                        bbox = parse_normalized_bbox(raw_bbox)
+                        if bbox is not None:
+                            rid_z = str(chunk[c_i]["id"])
+                            zoom_bbox_by_rid[rid_z] = bbox
+                            zoom_applied_count += 1
+                            if len(zoom_samples_log) < 20:
+                                zoom_samples_log.append({"id": rid_z, "bbox": list(bbox), "raw": raw_bbox[:60]})
+
             greedy_outs = _generate_batch(
                 model,
                 processor,
@@ -717,6 +809,32 @@ def run_eval_or_submit(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                 max_new_tokens=max_new_tokens,
                 do_sample=False,
             )
+
+            if zoom_bbox_by_rid:
+                img_proc = getattr(processor, "image_processor", None)
+                orig_mp = getattr(img_proc, "max_pixels", None) if img_proc is not None else None
+                try:
+                    if img_proc is not None and orig_mp is not None and zoom_max_pixels_per_view < orig_mp:
+                        img_proc.max_pixels = zoom_max_pixels_per_view
+                    for c_i, meta in enumerate(chunk_meta):
+                        rid_z = meta["rid"]
+                        if rid_z not in zoom_bbox_by_rid:
+                            continue
+                        full_img = _load_image_variant(meta["img_path"], variant="orig")
+                        crop_img = crop_evidence_region(full_img, zoom_bbox_by_rid[rid_z], pad_ratio=zoom_pad_ratio)
+                        dual_prompt = build_dual_view_user_prompt(greedy_inputs[c_i][1])
+                        greedy_outs[c_i] = _generate_dual_view_single(
+                            model,
+                            processor,
+                            [full_img, crop_img],
+                            prompt_spec["system"],
+                            dual_prompt,
+                            max_new_tokens=max_new_tokens,
+                            do_sample=False,
+                        )
+                finally:
+                    if img_proc is not None and orig_mp is not None:
+                        img_proc.max_pixels = orig_mp
 
             # Optional batched TTA + stochastic sampling when is_sampling=True
             extra_by_idx: list[list[tuple[str, str, bool]]] = [[] for _ in chunk]

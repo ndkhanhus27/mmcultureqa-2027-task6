@@ -76,3 +76,37 @@ def test_wiki_landmark_config_has_zero_leakage_public_titles() -> None:
     assert "National Assembly of Kuwait" in titles
     assert "Masmak Fort" in titles
     assert "Cave of the Patriarchs" in titles
+
+
+def test_visual_zoom_gate_bbox_and_crop_and_think_parser() -> None:
+    from PIL import Image
+
+    from src.parsing import parse_plain_response
+    from src.visual_zoom import (
+        build_dual_view_user_prompt,
+        build_zoom_grounding_prompt,
+        crop_evidence_region,
+        parse_normalized_bbox,
+        should_trigger_visual_zoom,
+    )
+
+    assert should_trigger_visual_zoom("What is the title of the book shown in the image?") is True
+    assert should_trigger_visual_zoom("What is the main message conveyed by the protest signs?") is True
+    assert should_trigger_visual_zoom("What is the weather like in this desert landscape?") is False
+
+    assert parse_normalized_bbox("[120, 200, 480, 620]") == (120, 200, 480, 620)
+    assert parse_normalized_bbox("NONE") is None
+    assert parse_normalized_bbox("[0, 0, 990, 990]") is None
+    assert parse_normalized_bbox("[100, 100, 105, 105]") is None
+    assert parse_normalized_bbox("[500, 400, 200, 600]") is None
+
+    img = Image.new("RGB", (1000, 800), color=(20, 40, 60))
+    cropped = crop_evidence_region(img, (200, 200, 500, 500), pad_ratio=0.1)
+    assert cropped.size[0] < 1000 and cropped.size[1] < 800
+    assert "0-1000" in build_zoom_grounding_prompt("What is written on the sign?")
+    assert "Image 2" in build_dual_view_user_prompt("Question: test")
+
+    res = parse_plain_response("<think>Let me inspect the Arabic book cover carefully.</think>\nThe title is Al-Kitab.")
+    assert res.answer == "The title is Al-Kitab."
+    assert "Arabic book cover" in res.reasoning
+    assert res.status == "ok_think_stripped"
