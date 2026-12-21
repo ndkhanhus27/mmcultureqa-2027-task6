@@ -3,3 +3,7 @@ sessions:
     date: "2026-12-20"
     summary: "Bootstrap ARA provenance directory from verified Sprint 1-2 results; installed 16 skills from Orchestra-Research/AI-Research-SKILLs; reformed repo to Tier 2 (single_model_smart_compute)."
     provenance: user
+  - id: "2026-12-21_002"
+    date: "2026-12-21"
+    summary: "Executed Sprint 3 (4/4 full-dev evals on w1 & w2): S3-W2 589k curriculum SFT hit 0.870028 (PASS Gate 2 vs W8a), S3-W1 786k multi-temp MBR hit 0.872136 (PASS Gate 2 vs W5-mbr), S3-W4 combined reached 0.872287 (BLEU 32.21, ROUGE-L 0.5452), S3-W3 online KL-GRPO hit 0.868341. Packaged S3-FINAL-devtest-s3w2-mbr (format OK, 4/4 audit PASS), pruned 44+ GB HF bloat, halted workers."
+    provenance: ai-executed

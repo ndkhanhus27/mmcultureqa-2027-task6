@@ -1,0 +1,26 @@
+id: "2026-12-21_002"
+date: "2026-12-21"
+provenance: ai-executed
+decisions:
+  - "Adopted Tier-2 (single_model_smart_compute) with 2 parallel Molab RTX Pro 6000 workers (w1, w2) and crash-resilient partial checkpointing (os.fsync + 10-15 min HF sync + auto-resume)."
+  - "Pruned 41 unused smoke/retired weight folders on HF + squashed LFS history (49.78 GB -> 5.54 GB)."
+  - "Promoted S3-W1 (0.872136) and packaged S3-W4/S3-FINAL-devtest-s3w2-mbr (0.872287 Tier-2 pipeline) as final EvalAI submission."
+experiments:
+  - run_id: "20261220T192258Z_S3-W2-eval-hires-sft"
+    f1: 0.870028
+    gate2: "PASS vs W8a (+0.001872, p=0.0140, Harm 14.0%)"
+  - run_id: "20261220T210444Z_S3-W1-mbr-hires786k-1model"
+    f1: 0.872136
+    gate2: "PASS vs W5-mbr (+0.001793, p=0.0200, Harm 12.8%)"
+  - run_id: "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
+    f1: 0.872287
+    gate2: "PASS vs S3-W2 greedy (+0.002259, p=0.0000, Harm 6.4%); BLEU 32.2110, ROUGE-L 0.545152"
+  - run_id: "20261220T223105Z_S3-W3-eval-grpo"
+    f1: 0.868341
+    gate2: "FAIL vs S3-W2 (-0.001687, p=0.9890); beat offline SimPO (+0.002868) & mDPO (+0.002263)"
+submission:
+  run_id: "20261221T011957Z_S3-FINAL-devtest-s3w2-mbr"
+  zip_path: "submissions/best_checkpoint/prediction.zip"
+  zip_sha256: "c146ac0076a0c64383105d659cd071f585b55cf71bcc4c05fc75d7109e8512a8"
+  format_check: "format OK (1000/1000, 0 empty)"
+  red_team_audit: "4/4 PASS (67 manifests)"

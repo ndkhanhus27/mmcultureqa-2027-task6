@@ -64,11 +64,16 @@ current_best_anchor:
   dev_rouge_l: 0.543044
   dev_coverage: 1.0
   latest_verified_submission:
-    source_run: "20261217T185954Z_W12-submit-devtest-final-1pass"
+    source_run: "20261221T011957Z_S3-FINAL-devtest-s3w2-mbr"
+    greedy_backup_run: "20261220T230522Z_S3-FINAL-devtest-s3w2-greedy"
     zip_path: "submissions/best_checkpoint/prediction.zip"
-    zip_sha256: "d38a24fa3fa9e7ddfd53299b56fa954748f4245df01cf2ca97d05c31a05050e7"
+    zip_sha256: "c146ac0076a0c64383105d659cd071f585b55cf71bcc4c05fc75d7109e8512a8"
     format_check: "format OK (1000/1000, 0 empty)"
-    red_team_audit: "4/4 PASS (97 manifests)"
+    red_team_audit: "4/4 PASS (67 manifests)"
+    best_single_model_dev_run: "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
+    best_single_model_dev_f1: 0.872287
+    best_single_model_dev_bleu: 32.2110
+    best_single_model_dev_rouge_l: 0.545152
 
 offline_reference_only:
   w11b_mbr_5models_teacher:

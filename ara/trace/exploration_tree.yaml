@@ -40,3 +40,31 @@ tree:
             title: "Repo Reform to Orchestra AI-Research-SKILLs (17 skills) & Tier-2 Lock"
             provenance: user
             summary: "Installed 16 upstream skills + mmcqa-molab-sprint; locked Tier 2 (single_model_smart_compute, anchor 0.870343, target >=0.8745) with strict budget & stopping guardrails."
+            children:
+              - id: N07
+                type: experiment
+                title: "S3-W1: 786k px Multi-Temp (0.45/0.75) + crop92 1-Model mmBERT-MBR"
+                provenance: ai-executed
+                run_ids: ["20261220T210444Z_S3-W1-mbr-hires786k-1model"]
+                result: "0.872136 (PASS Gate 2 vs W5-mbr +0.001793, p=0.0200, Harm 12.8%). Promoted to active Tier-2 Gate-2 anchor."
+              - id: N08
+                type: experiment
+                title: "S3-W2: 589k px OCR+Cultural Curriculum Continuation SFT (train-only)"
+                provenance: ai-executed
+                run_ids: ["20261220T192258Z_S3-W2-eval-hires-sft"]
+                result: "0.870028 pure 1-pass greedy (PASS Gate 2 vs W8a +0.001872, p=0.0140, BLEU 31.93, ROUGE-L 0.5408)."
+                children:
+                  - id: N09
+                    type: experiment
+                    title: "S3-W4: 786k px Multi-Temp 1-Model mmBERT-MBR on S3-W2 Checkpoint"
+                    provenance: ai-executed
+                    run_ids:
+                      - "20261220T225335Z_S3-W4-mbr-s3w2-hires786k-1model"
+                      - "20261221T011957Z_S3-FINAL-devtest-s3w2-mbr"
+                    result: "0.872287 (highest single-model F1, BLEU 32.2110, ROUGE-L 0.545152; PASS Gate 2 vs S3-W2 greedy +0.002259, p=0.0000, Harm 6.4%). Packaged to submissions/best_checkpoint/prediction.zip (format OK, 4/4 audit PASS)."
+                  - id: N10
+                    type: dead_end
+                    title: "S3-W3: Online KL-Anchored GRPO (320x4 rollouts, mmBERT F1 + Precision guard)"
+                    provenance: ai-executed
+                    run_ids: ["20261220T223105Z_S3-W3-eval-grpo"]
+                    result: "0.868341 (beat SimPO 0.8655 & mDPO 0.8661, but FAIL Gate 2 vs S3-W2 -0.001687, p=0.9890). Retired."
