@@ -10,6 +10,7 @@ import numpy as np
 from src.merging import (
     compute_delta_weight,
     factorize_delta_to_lora,
+    factorize_lowrank_sum_to_lora,
     grassmann_subspace_similarity,
     merge_deltas_iso_c,
     merge_deltas_linear,
@@ -51,6 +52,46 @@ def test_lora_merging_linear_ties_isoc_and_grassmann() -> None:
 
     # Grassmann self-similarity is 1.0
     assert grassmann_subspace_similarity(d1, d1, rank=4) == 1.0
+
+    # Exact QR-SVD equivalence with dense SVD for linear (with rank truncation)
+    a_qr, b_qr, stats_qr = factorize_lowrank_sum_to_lora(
+        lora_as=[a1, a2],
+        lora_bs=[b1, b2],
+        alphas=[8.0, 8.0],
+        ranks=[4, 4],
+        use_rsloras=[True, True],
+        out_rank=4,
+        out_alpha=8.0,
+        out_use_rslora=True,
+        weights=[0.5, 0.5],
+        iso_c=False,
+    )
+    a_dense, b_dense, stats_dense = factorize_delta_to_lora(
+        d_lin, out_rank=4, out_alpha=8.0, use_rslora=True
+    )
+    rebuilt_qr = compute_delta_weight(a_qr, b_qr, alpha=8.0, rank=4, use_rslora=True)
+    rebuilt_dense = compute_delta_weight(a_dense, b_dense, alpha=8.0, rank=4, use_rslora=True)
+    assert np.allclose(rebuilt_qr, rebuilt_dense, atol=1e-4)
+    assert abs(stats_qr["retained_energy"] - stats_dense["retained_energy"]) < 1e-5
+
+    # Exact QR-SVD equivalence with dense SVD for iso_c
+    a_iso_qr, b_iso_qr, stats_iso_qr = factorize_lowrank_sum_to_lora(
+        lora_as=[a1, a2],
+        lora_bs=[b1, b2],
+        alphas=[8.0, 8.0],
+        ranks=[4, 4],
+        use_rsloras=[True, True],
+        out_rank=6,
+        out_alpha=12.0,
+        out_use_rslora=True,
+        weights=[0.5, 0.5],
+        iso_c=True,
+        norm_preserve=False,
+    )
+    rebuilt_iso_qr = compute_delta_weight(a_iso_qr, b_iso_qr, alpha=12.0, rank=6, use_rslora=True)
+    assert np.allclose(rebuilt_iso_qr, d_iso, atol=1e-4)
+    assert stats_iso_qr["condition_after"] == 1.0
+    assert stats_iso_qr["retained_energy"] == 1.0
 
 
 def test_gated_cultural_retriever_blocks_low_relevance_and_excludes_self() -> None:

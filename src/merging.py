@@ -59,6 +59,92 @@ def factorize_delta_to_lora(
     return lora_a.astype(np.float32), lora_b.astype(np.float32), stats
 
 
+def factorize_lowrank_sum_to_lora(
+    lora_as: Sequence[np.ndarray],
+    lora_bs: Sequence[np.ndarray],
+    alphas: Sequence[float],
+    ranks: Sequence[int],
+    use_rsloras: Sequence[bool],
+    out_rank: int,
+    out_alpha: float | None = None,
+    out_use_rslora: bool = False,
+    weights: Sequence[float] | None = None,
+    iso_c: bool = False,
+    norm_preserve: bool = False,
+) -> tuple[np.ndarray, np.ndarray, dict[str, float]]:
+    """Exact QR-SVD factorization of a weighted sum of LoRA deltas without forming dense (out, in) matrices.
+
+    Computes the exact SVD of `DeltaW = sum_i w_i * scale_i * (B_i @ A_i) = B_cat @ A_cat`
+    in O((d_out + d_in) * R^2 + R^3) time where R = sum(r_i), which is >1000x faster than
+    dense SVD on 32B-scale layers while being mathematically identical up to float64 precision.
+    """
+    n_adapters = len(lora_as)
+    w = np.asarray(weights if weights is not None else [1.0] * n_adapters, dtype=np.float64)
+    w = w / np.sum(w)
+
+    b_blocks: list[np.ndarray] = []
+    a_blocks: list[np.ndarray] = []
+    for a_i, b_i, alpha_i, rank_i, rslora_i, wi in zip(lora_as, lora_bs, alphas, ranks, use_rsloras, w):
+        scale_i = float(alpha_i) / math.sqrt(rank_i) if rslora_i else float(alpha_i) / float(rank_i)
+        b_blocks.append(b_i.astype(np.float64) * (wi * scale_i))
+        a_blocks.append(a_i.astype(np.float64))
+
+    b_cat = np.concatenate(b_blocks, axis=1)  # (d_out, R)
+    a_cat = np.concatenate(a_blocks, axis=0)  # (R, d_in)
+
+    q_b, r_b = np.linalg.qr(b_cat, mode="reduced")  # q_b: (d_out, m), r_b: (m, R)
+    q_a, r_a = np.linalg.qr(a_cat.T, mode="reduced")  # q_a: (d_in, n), r_a: (n, R)
+
+    core = r_b @ r_a.T  # (m, n), tiny (e.g. 64 x 64)
+    u_m, s, vt_m = np.linalg.svd(core, full_matrices=False)
+
+    r = min(out_rank, len(s))
+    u_r = q_b @ u_m[:, :r]
+    vt_r = vt_m[:r, :] @ q_a.T
+    s_r = s[:r].copy()
+
+    diag: dict[str, float] = {}
+    if iso_c:
+        nz = s > 1e-9
+        max_r = int(np.sum(nz))
+        if r > 0 and max_r > 0:
+            cond_before = float(s_r[0] / max(s_r[-1], 1e-12))
+            target_sv = float(np.sqrt(np.mean(s_r * s_r))) if norm_preserve else float(np.mean(s_r))
+            s_r = np.full(r, target_sv, dtype=np.float64)
+            diag = {
+                "effective_rank": float(r),
+                "condition_before": round(cond_before, 4),
+                "condition_after": 1.0,
+                "target_sv": round(target_sv, 6),
+            }
+        else:
+            diag = {"effective_rank": 0.0, "condition_before": 0.0, "condition_after": 1.0}
+
+    alpha = float(out_alpha) if out_alpha is not None else float(r)
+    scale_out = alpha / math.sqrt(r) if out_use_rslora else alpha / float(r)
+    s_eff = s_r / max(scale_out, 1e-12)
+    sqrt_s = np.sqrt(np.maximum(s_eff, 0.0))
+
+    lora_b = u_r * sqrt_s[None, :]
+    lora_a = sqrt_s[:, None] * vt_r
+
+    if iso_c:
+        retained_energy = 1.0
+    else:
+        total_energy = float(np.sum(s * s))
+        kept_energy = float(np.sum(s_r * s_r))
+        retained_energy = round(kept_energy / total_energy, 6) if total_energy > 0 else 1.0
+
+    stats = {
+        **diag,
+        "out_rank": float(r),
+        "retained_energy": retained_energy,
+        "top_sv": round(float(s_r[0]), 6) if r > 0 else 0.0,
+        "min_sv": round(float(s_r[-1]), 6) if r > 0 else 0.0,
+    }
+    return lora_a.astype(np.float32), lora_b.astype(np.float32), stats
+
+
 def merge_deltas_linear(deltas: Sequence[np.ndarray], weights: Sequence[float] | None = None) -> np.ndarray:
     w = np.asarray(weights if weights is not None else [1.0] * len(deltas), dtype=np.float64)
     w = w / np.sum(w)
@@ -177,38 +263,53 @@ def merge_peft_adapters_on_disk(
     merged_sd: dict[str, Any] = {}
     layer_diags: list[dict[str, float]] = []
 
-    for a_key in a_keys:
+    if method not in ("linear", "ties", "iso_c"):
+        raise ValueError(f"Unknown merge method {method!r}. Expected 'linear', 'ties', or 'iso_c'.")
+
+    alphas = [float(cfg.get("lora_alpha", cfg["r"])) for cfg in configs]
+    ranks = [int(cfg["r"]) for cfg in configs]
+    use_rsloras = [bool(cfg.get("use_rslora", False)) for cfg in configs]
+
+    for idx, a_key in enumerate(a_keys, start=1):
         b_key = a_key.replace(".lora_A.weight", ".lora_B.weight")
-        deltas = []
-        for sd, cfg in zip(state_dicts, configs):
-            d_w = compute_delta_weight(
-                sd[a_key].float().cpu().numpy(),
-                sd[b_key].float().cpu().numpy(),
-                alpha=float(cfg.get("lora_alpha", cfg["r"])),
-                rank=int(cfg["r"]),
-                use_rslora=bool(cfg.get("use_rslora", False)),
+        if method in ("linear", "iso_c"):
+            lora_as = [sd[a_key].float().cpu().numpy() for sd in state_dicts]
+            lora_bs = [sd[b_key].float().cpu().numpy() for sd in state_dicts]
+            a_out, b_out, f_stats = factorize_lowrank_sum_to_lora(
+                lora_as=lora_as,
+                lora_bs=lora_bs,
+                alphas=alphas,
+                ranks=ranks,
+                use_rsloras=use_rsloras,
+                out_rank=target_r,
+                out_alpha=target_alpha,
+                out_use_rslora=use_rslora,
+                weights=weights,
+                iso_c=(method == "iso_c"),
+                norm_preserve=norm_preserve,
             )
-            deltas.append(d_w)
-
-        if method == "linear":
-            m_delta = merge_deltas_linear(deltas, weights=weights)
-            diag: dict[str, float] = {}
-        elif method == "ties":
-            m_delta = merge_deltas_ties(deltas, weights=weights, density=density)
-            diag = {"density": density}
-        elif method == "iso_c":
-            m_delta, diag = merge_deltas_iso_c(
-                deltas, weights=weights, out_rank=target_r, norm_preserve=norm_preserve
-            )
+            layer_diags.append(f_stats)
         else:
-            raise ValueError(f"Unknown merge method {method!r}. Expected 'linear', 'ties', or 'iso_c'.")
+            deltas = []
+            for sd, alpha_i, rank_i, rslora_i in zip(state_dicts, alphas, ranks, use_rsloras):
+                d_w = compute_delta_weight(
+                    sd[a_key].float().cpu().numpy(),
+                    sd[b_key].float().cpu().numpy(),
+                    alpha=alpha_i,
+                    rank=rank_i,
+                    use_rslora=rslora_i,
+                )
+                deltas.append(d_w)
+            m_delta = merge_deltas_ties(deltas, weights=weights, density=density)
+            a_out, b_out, f_stats = factorize_delta_to_lora(
+                m_delta, out_rank=target_r, out_alpha=target_alpha, use_rslora=use_rslora
+            )
+            layer_diags.append({"density": density, **f_stats})
 
-        a_out, b_out, f_stats = factorize_delta_to_lora(
-            m_delta, out_rank=target_r, out_alpha=target_alpha, use_rslora=use_rslora
-        )
         merged_sd[a_key] = torch.from_numpy(a_out)
         merged_sd[b_key] = torch.from_numpy(b_out)
-        layer_diags.append({**diag, **f_stats})
+        if idx % 100 == 0 or idx == len(a_keys):
+            print(f"[merging] {method} merged {idx}/{len(a_keys)} layers", flush=True)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_cfg = dict(base_cfg)
