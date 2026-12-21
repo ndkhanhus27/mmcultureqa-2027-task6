@@ -1,5 +1,5 @@
 {
-  "halt": true,
+  "halt": false,
   "max_session_hours": 11.2,
   "poll_interval_seconds": 30,
   "halt_if_f1_below": 0.45,
@@ -2797,7 +2797,7 @@
       "id": "S3-W1-smoke-hires786k-sample",
       "wave": "S3-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "set": {
         "MODE": "sample_candidates",
@@ -2832,7 +2832,7 @@
       "id": "S3-W1-sample-hires786k-multitemp",
       "wave": "S3-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W1-smoke-hires786k-sample"
       ],
@@ -2870,7 +2870,7 @@
       "id": "S3-W1-mbr-hires786k-1model",
       "wave": "S3-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W1-sample-hires786k-multitemp"
       ],
@@ -2898,7 +2898,7 @@
       "id": "S3-W2-smoke-hires-curric-sft",
       "wave": "S3-W2",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "allow_low": true,
       "set": {
@@ -2924,7 +2924,7 @@
       "id": "S3-W2-train-hires-curric-sft",
       "wave": "S3-W2",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W2-smoke-hires-curric-sft"
       ],
@@ -2957,7 +2957,7 @@
       "id": "S3-W2-smoke-eval-hires-sft",
       "wave": "S3-W2",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W2-train-hires-curric-sft"
       ],
@@ -2981,7 +2981,7 @@
       "id": "S3-W2-eval-hires-sft",
       "wave": "S3-W2",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W2-smoke-eval-hires-sft"
       ],
@@ -3006,7 +3006,7 @@
       "id": "S3-W3-smoke-grpo-mmbert",
       "wave": "S3-W3",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W1-mbr-hires786k-1model"
       ],
@@ -3036,7 +3036,7 @@
       "id": "S3-W3-train-grpo-mmbert",
       "wave": "S3-W3",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W3-smoke-grpo-mmbert"
       ],
@@ -3071,7 +3071,7 @@
       "id": "S3-W3-smoke-eval-grpo",
       "wave": "S3-W3",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W3-train-grpo-mmbert"
       ],
@@ -3095,7 +3095,7 @@
       "id": "S3-W3-eval-grpo",
       "wave": "S3-W3",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W3-smoke-eval-grpo"
       ],
@@ -3120,7 +3120,7 @@
       "id": "S3-W4-smoke-s3w2-sample",
       "wave": "S3-W4",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [],
       "set": {
         "MODE": "sample_candidates",
@@ -3155,7 +3155,7 @@
       "id": "S3-W4-sample-s3w2-hires786k-multitemp",
       "wave": "S3-W4",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W4-smoke-s3w2-sample"
       ],
@@ -3193,7 +3193,7 @@
       "id": "S3-W4-mbr-s3w2-hires786k-1model",
       "wave": "S3-W4",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W4-sample-s3w2-hires786k-multitemp"
       ],
@@ -3219,7 +3219,7 @@
       "id": "S3-FINAL-devtest-s3w2-greedy",
       "wave": "S3-FINAL",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W3-smoke-eval-grpo"
       ],
@@ -3245,7 +3245,7 @@
       "id": "S3-FINAL-devtest-s3w2-sample",
       "wave": "S3-FINAL",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-W4-smoke-s3w2-sample"
       ],
@@ -3282,7 +3282,7 @@
       "id": "S3-FINAL-devtest-s3w2-mbr",
       "wave": "S3-FINAL",
       "worker": "w2",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S3-FINAL-devtest-s3w2-sample"
       ],
