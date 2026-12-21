@@ -175,3 +175,15 @@ Verified empirical findings tracked for direct inclusion in the mandatory **4-pa
 - **Gate 2 vs `S3-W2` (`0.870028`)**: `Delta +0.000194`, `95% CI [-0.001136, +0.001420]`, `Harm 8.2%`.
 - **Gate 2 vs Anchor `S3-W4` (`0.872287`)**: **FAIL** (1-pass vs 6-cand MBR). `consecutive_fail_streak = 3 / 4`.
 - **Key Insight & Immediate Action**: `S4-W4` matches `S3-W4` MBR's Recall (`0.8671` vs `0.8672`) in a single greedy pass; its only gap is Precision (`0.8750` vs `0.8791`), which 1-model `mmBERT-MBR` directly boosts. Immediately launched **`S4-W4-sample-hires786k-mbr` → `S4-W4-mbr-hires786k-1model`** on `w1` in parallel with `S4-W3-mbr-3way-diverse` on `w2`.
+
+---
+
+## Sprint 5 Anti-Grinding & 2-Stage Evaluation (`<= 32B`, Tier 2, Meaningful Gain `>= +0.0015`)
+
+### S5-B1 (Stage-1 `v1`): Training-Free `V*-Zoom` on Base `Qwen3-VL-32B-Instruct` (`20261221T133256Z_S5-B1-eval-visual-zoom`)
+- **Result (`N=1,000` Dev, Zero-Shot Unadapted Base + `V*-Zoom`)**: `F1=0.809575` (`P=0.765156 / R=0.862243`, `BLEU=12.0620`, `ROUGE-L=0.358947`, `Cov=1.0000`, `pred_len=45.82` words vs `25.17` gold = `1.82x` verbosity confound because ran zero-shot after HF adapter deletion).
+- **Stage-1 Target-Slice & Complementarity Forensics**:
+  - Zoom trigger rate: **`104/1000` (`10.4%`)** — strict latency control (`<= 15%`).
+  - **On `S3-W4` (`0.872287`) Worst-50 errors**: Even zero-shot without SFT, `S5-B1` **beat `S3-W4` in F1 on `32/50` (`64%`) and in Recall on `44/50` (`88%`)** (e.g., flag identification Recall `0.791 -> 0.877`, `+0.086`).
+- **Stage-1 Decision**: **KEEP for `v2` (`S5-B2`)** — apply `V*-Zoom` on top of an MMCultureQA-adapted checkpoint (once `S5-A1` finishes) so verbosity drops back to `~24` words while retaining the `+0.08` fine-detail Recall gain! Does **not** increment `consecutive_no_meaningful_gain` (`0/3`).
+- **Next Launched on `w2`**: **Axis C (`S5-C1`)** — distinct `<= 32B` open-weight architecture **`OpenGVLab/InternVL3_5-30B-A3B-HF`** (`InternViT` + `Qwen3-MoE`, `3B` active params, `rsLoRA` on 4k balanced `train` items).

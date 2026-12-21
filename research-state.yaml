@@ -13,7 +13,30 @@ sprint5_anti_grinding_policy:
   max_rounds: 3
   current_round: 1
   max_full_dev_evals: 6
-  full_dev_evals_used: 0
+  full_dev_evals_used: 1
+  completed_stage1_runs:
+    - id: "S5-B1-eval-visual-zoom"
+      run: "20261221T133256Z_S5-B1-eval-visual-zoom"
+      f1: 0.809575
+      recall: 0.862243
+      zoom_trigger_rate: 0.104
+      worst50_f1_wins_vs_s3w4: "32/50"
+      worst50_recall_wins_vs_s3w4: "44/50"
+      stage1_decision: "KEEP_FOR_V2 (zero-shot verbosity confound 45.8 words; strong Worst-50 Recall/F1 complementarity -> run S5-B2 on adapted checkpoint)"
+  round2_axes:
+    w2_axis_c: "S5-C1: Distinct InternViT + Qwen3-MoE architecture OpenGVLab/InternVL3_5-30B-A3B-HF (<=32B, 3B active, pinned 647fbc9)"
+  two_stage_evaluation:
+    stage1_v1_screening:
+      applies_to: "First prototype (v1) of any new orthogonal axis (e.g., S5-A1 4k-subset Thinking, S5-B1 V*-Zoom v1)"
+      counts_toward_consecutive_fail_streak: false
+      evaluation_criteria: "Matched-control / target error slice (MENA landmarks, OCR, Worst-50 of champion) + Win/Loss complementarity on champion's errors + fixable technical bottlenecks (e.g., <think> cutoff)"
+      keep_for_v2_if: "Clear positive signal on target slice / complementarity OR fixable technical bottleneck -> allow max 1 full v2 upgrade (full 10k train / tuned token budget / integrated pipeline)"
+      kill_immediately_if: "Zero positive signal on both matched-control baseline and target slice (or catastrophic collapse: Delta F1 < -0.004 / Delta P < -0.004 / Harm > 18% with no fixable cause)"
+    stage2_v2_official_gate:
+      applies_to: "Complete upgraded v2 of a promising axis"
+      counts_toward_consecutive_fail_streak: true
+      official_gate: "PASS Gate 2 (ci_low > 0, Coverage == 1.0, Harm <= 18%) AND Meaningful Gain >= +0.0015 vs active champion (0.872287 Tier-2 / 0.870223 1-pass)"
+      stop_rule: "3 consecutive Stage-2 fails OR 6 total Full-Dev Evals OR 3 rounds OR F1 >= 0.8780 -> Auto-Finalize"
   round1_axes:
     w1_axis_a: "S5-A1: RL-pretrained Qwen3-VL-32B-Thinking backbone (<=32B, pinned 7edd10f) targeting Worst-50 MENA cultural/landmark reasoning errors"
     w2_axis_b: "S5-B1: Training-Free Active Visual Search & Dual-View Evidence Zoom (V*-Zoom; CVPR 2024 V* / CVPR 2026 CropVLM) targeting Worst-50 small Arabic/French text & fine details"

@@ -4146,6 +4146,132 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 5 Round 1 Axis B Full-Dev Eval #2 (w2): Training-Free Active Visual Search & Dual-View Evidence Zoom (V*-Zoom) on 1 single VLM checkpoint targeting Worst-50 small Arabic/French text & fine details."
+    },
+    {
+      "id": "S5-C1-smoke-internvl35-30b",
+      "wave": "S5-C1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S5-B1-eval-visual-zoom"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "SMOKE_N": 5,
+        "BASE_MODEL_KEY": "internvl35_30b_a3b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "LORA_TARGETS": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 2e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 502
+      },
+      "why": "Sprint 5 Round 2 Axis C Smoke Gate (w2): Verify distinct InternViT+MoE OpenGVLab/InternVL3_5-30B-A3B-HF (<=32B, 3B active) attention rsLoRA fits safely in 96GB VRAM."
+    },
+    {
+      "id": "S5-C1-train-internvl35-30b",
+      "wave": "S5-C1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S5-C1-smoke-internvl35-30b"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "TRAIN_SUBSET_N": 4000,
+        "CURRICULUM_MODE": "balanced_ocr_cultural",
+        "BASE_MODEL_KEY": "internvl35_30b_a3b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 589824,
+        "LORA_R": 32,
+        "LORA_ALPHA": 64,
+        "USE_RSLORA": true,
+        "LORA_TARGETS": [
+          "q_proj",
+          "k_proj",
+          "v_proj",
+          "o_proj"
+        ],
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 2e-05,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 16,
+        "EVAL_EVERY_STEPS": 50,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_BEST": true,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 502
+      },
+      "why": "Sprint 5 Round 2 Axis C (w2): Adapt distinct InternViT+MoE InternVL3.5-30B-A3B-HF (<=32B, 3B active params, multi-tile high-res OCR/cultural vision) on 4k balanced train items."
+    },
+    {
+      "id": "S5-C1-smoke-eval-internvl35",
+      "wave": "S5-C1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S5-C1-train-internvl35-30b"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "internvl35_30b_a3b",
+        "ADAPTER_FROM_JOB": "S5-C1-train-internvl35-30b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 2 Axis C Eval Smoke Gate (w2): Verify adapted InternVL3.5-30B-A3B-HF generates cleanly with Coverage=1.0."
+    },
+    {
+      "id": "S5-C1-eval-internvl35",
+      "wave": "S5-C1",
+      "worker": "w2",
+      "enabled": true,
+      "after": [
+        "S5-C1-smoke-eval-internvl35"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "internvl35_30b_a3b",
+        "ADAPTER_FROM_JOB": "S5-C1-train-internvl35-30b",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 5 Round 2 Axis C Stage-1 Full-Dev Eval (w2): Evaluate distinct InternVL3.5-30B-A3B-HF architecture on 1,000 dev items (Stage-1 screening)."
     }
   ]
 }
