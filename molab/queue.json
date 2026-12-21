@@ -3352,7 +3352,7 @@
       "id": "S4-W1-eval-soup-greedy",
       "wave": "S4-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W1-smoke-eval-soup"
       ],
@@ -3371,13 +3371,13 @@
         "SYNC_EVERY_SECONDS": 600,
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W1 Full-Dev Eval (w1): Evaluate 0.5*W5 + 0.5*S3-W2 Linear Soup in pure 1-pass greedy @ 786k px vs S3-W2 (0.870028)."
+      "why": "Disabled: superseded by S4-W3 3-Way Soup on w2 so w1 runs orthogonal 786k native SFT (S4-W4)."
     },
     {
       "id": "S4-W1-smoke-sample-diverse",
       "wave": "S4-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W1-eval-soup-greedy"
       ],
@@ -3412,13 +3412,13 @@
         ],
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W1 Diverse-Prompt + 1MP Gated OCR Smoke Gate (w1): Verify 8 diverse candidates from 1 merged checkpoint fit safely in 96GB VRAM."
+      "why": "Disabled: superseded by S4-W3 3-Way Soup Diverse MBR on w2."
     },
     {
       "id": "S4-W1-sample-soup-diverse",
       "wave": "S4-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W1-smoke-sample-diverse"
       ],
@@ -3454,13 +3454,13 @@
         "SYNC_EVERY_SECONDS": 600,
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W1 (w1): Generate 8 diverse 786k candidates (1MP <=15% gated OCR + crop92 + multi-temp + 2 diverse prompts) from 1 single merged Soup checkpoint."
+      "why": "Disabled: superseded by S4-W3 3-Way Soup Diverse MBR on w2."
     },
     {
       "id": "S4-W1-mbr-soup-diverse",
       "wave": "S4-W1",
       "worker": "w1",
-      "enabled": true,
+      "enabled": false,
       "after": [
         "S4-W1-sample-soup-diverse"
       ],
@@ -3480,7 +3480,7 @@
         "MBR_BATCH_SIZE": 256,
         "RUN_SCORER": true
       },
-      "why": "Sprint 4 S4-W1 Full-Dev Eval (w1): Tier-2 1-Model mmBERT-MBR on Soup + Diverse Prompts + 1MP Gated OCR vs S3-W4 (0.872287)."
+      "why": "Disabled: superseded by S4-W3 3-Way Soup Diverse MBR on w2."
     },
     {
       "id": "S4-W2-smoke-hires589k-bal5k",
@@ -3772,6 +3772,114 @@
         "RUN_SCORER": true
       },
       "why": "Sprint 4 S4-W3 Full-Dev Eval (w2): Tier-2 1-Model mmBERT-MBR on 3-Way Soup + Diverse Prompts + 1MP Gated OCR vs S3-W4 (0.872287)."
+    },
+    {
+      "id": "S4-W4-smoke-hires786k-sft",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "smoke",
+        "SMOKE_TRAIN_N": 16,
+        "SMOKE_N": 5,
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 8e-06,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 4,
+        "SEED": 2027
+      },
+      "why": "Sprint 4 S4-W4 Smoke Gate (w1): Verify native 786k px resolution-matched continuation SFT from S3-W2 fits safely in 96GB VRAM."
+    },
+    {
+      "id": "S4-W4-train-hires786k-sft",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-smoke-hires786k-sft"
+      ],
+      "allow_low": true,
+      "set": {
+        "MODE": "train_lora",
+        "RUN_MODE": "full",
+        "TRAIN_SUBSET_N": 2400,
+        "CURRICULUM_MODE": "ocr_cultural",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "INIT_ADAPTER_FROM_JOB": "S3-W2-train-hires-curric-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "NEFT_ALPHA": 5.0,
+        "LEARNING_RATE": 8e-06,
+        "NUM_EPOCHS": 1,
+        "TRAIN_BATCH_SIZE": 1,
+        "GRAD_ACCUM": 16,
+        "EVAL_EVERY_STEPS": 50,
+        "SAVE_CHECKPOINT_EVERY_SECONDS": 900,
+        "SYNC_ON_BEST": true,
+        "SYNC_ON_CHECKPOINT": true,
+        "DEV_LOSS_EVAL_N": 200,
+        "SEED": 2027
+      },
+      "why": "Sprint 4 S4-W4 Train (w1): Native 786k px resolution-matched continuation SFT (2,400 OCR+cultural train items, gentle lr=8e-6 from S3-W2) to close train-test resolution gap (0% inference overhead)."
+    },
+    {
+      "id": "S4-W4-smoke-eval-hires786k",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-train-hires786k-sft"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "smoke",
+        "SMOKE_N": 5,
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W4 Eval Smoke Gate (w1): Verify 786k-native Qwen3-VL-32B generates cleanly @ 786k px."
+    },
+    {
+      "id": "S4-W4-eval-hires786k-greedy",
+      "wave": "S4-W4",
+      "worker": "w1",
+      "enabled": true,
+      "after": [
+        "S4-W4-smoke-eval-hires786k"
+      ],
+      "set": {
+        "MODE": "eval_greedy",
+        "RUN_MODE": "full",
+        "SPLIT": "dev",
+        "BASE_MODEL_KEY": "qwen3_vl_32b",
+        "ADAPTER_FROM_JOB": "S4-W4-train-hires786k-sft",
+        "PROMPT_KEY": "E1",
+        "PRECISION_MODE": "bf16",
+        "MAX_PIXELS": 786432,
+        "MAX_NEW_TOKENS": 128,
+        "EVAL_BATCH_SIZE": 4,
+        "SYNC_EVERY_ITEMS": 200,
+        "SYNC_EVERY_SECONDS": 600,
+        "RUN_SCORER": true
+      },
+      "why": "Sprint 4 S4-W4 Full-Dev Eval (w1): Pure 1-pass greedy @ 786k px of 786k-native SFT vs S3-W2 (0.870028)."
     }
   ]
 }
